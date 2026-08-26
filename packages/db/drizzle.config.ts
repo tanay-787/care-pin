@@ -10,4 +10,5 @@ export default defineConfig({
   dbCredentials: {
     url: process.env.DATABASE_URL!,
   },
+  schemaFilter: ["public"], // We don't want Drizzle to push/drop the neon_auth schema since Neon Auth manages it!
 });

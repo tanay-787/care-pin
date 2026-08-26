@@ -10,16 +10,27 @@ import {
   jsonb,
   date,
   index,
+  pgSchema,
 } from 'drizzle-orm/pg-core';
-import { relations } from 'drizzle-orm';
 
-export const users = pgTable('users', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  authUserId: varchar('auth_user_id', { length: 255 }).unique().notNull(),
-  email: varchar('email', { length: 255 }).unique().notNull(),
+// Map Neon Auth (Managed Better Auth) schema to avoid duplication
+export const neonAuthSchema = pgSchema('neon_auth');
+
+export const users = neonAuthSchema.table('user', {
+  id: uuid('id').primaryKey(),
+  name: text('name').notNull(),
+  email: text('email').notNull(),
+  emailVerified: boolean('emailVerified').notNull(),
+  image: text('image'),
+  role: text('role'),
+  createdAt: timestamp('createdAt', { withTimezone: true }),
+  updatedAt: timestamp('updatedAt', { withTimezone: true }),
+});
+
+// App-specific profile data for users (extends neon_auth.user)
+export const userProfiles = pgTable('user_profiles', {
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }).primaryKey(),
   phone: varchar('phone', { length: 20 }),
-  fullName: varchar('full_name', { length: 255 }).notNull(),
-  role: varchar('role', { length: 50 }).notNull(), // ADMIN, COORDINATOR, NURSE
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
