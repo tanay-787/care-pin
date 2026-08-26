@@ -40,12 +40,10 @@ export const patients = pgTable('patients', {
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
-}, (table) => {
-  return {
-    pincodeLocalityIdx: index('idx_patients_pincode_locality').on(table.pincode, table.areaLocality),
-    abhaIdIdx: index('idx_patients_abha_id').on(table.abhaId),
-  };
-});
+}, (table) => [
+  index('idx_patients_pincode_locality').on(table.pincode, table.areaLocality),
+  index('idx_patients_abha_id').on(table.abhaId),
+]);
 
 export const agencySettings = pgTable('agency_settings', {
   id: varchar('id', { length: 50 }).primaryKey(),
@@ -91,13 +89,11 @@ export const visits = pgTable('visits', {
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
-}, (table) => {
-  return {
-    nurseDateStatusIdx: index('idx_visits_nurse_date_status').on(table.nurseId, table.scheduledDate, table.status),
-    dateStatusIdx: index('idx_visits_date_status').on(table.scheduledDate, table.status),
-    patientDateIdx: index('idx_visits_patient_date').on(table.patientId, table.scheduledDate),
-  };
-});
+}, (table) => [
+  index('idx_visits_nurse_date_status').on(table.nurseId, table.scheduledDate, table.status),
+  index('idx_visits_date_status').on(table.scheduledDate, table.status),
+  index('idx_visits_patient_date').on(table.patientId, table.scheduledDate),
+]);
 
 export const vitalsReadings = pgTable('vitals_readings', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -124,12 +120,10 @@ export const vitalsReadings = pgTable('vitals_readings', {
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
-}, (table) => {
-  return {
-    patientDeviceIdx: index('idx_vitals_patient_device_recorded').on(table.patientId, table.deviceRecordedAt),
-    visitIdx: index('idx_vitals_visit').on(table.visitId),
-  };
-});
+}, (table) => [
+  index('idx_vitals_patient_device_recorded').on(table.patientId, table.deviceRecordedAt),
+  index('idx_vitals_visit').on(table.visitId),
+]);
 
 export const careTasks = pgTable('care_tasks', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -168,8 +162,6 @@ export const auditLogs = pgTable('audit_logs', {
   userAgent: text('user_agent'),
   timestamp: timestamp('timestamp', { withTimezone: true }).defaultNow().notNull(),
   details: jsonb('details'),
-}, (table) => {
-  return {
-    timestampIdx: index('idx_audit_logs_timestamp').on(table.timestamp),
-  };
-});
+}, (table) => [
+  index('idx_audit_logs_timestamp').on(table.timestamp),
+]);
