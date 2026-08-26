@@ -7,7 +7,8 @@
     "lint": "turbo lint",
     "check-types": "turbo check-types",
     "commit": "git-cz",
-    "prepare": "husky"
+    "prepare": "husky",
+    "dev:all": "./scripts/dev.sh"
   },
   "config": {
     "commitizen": {
