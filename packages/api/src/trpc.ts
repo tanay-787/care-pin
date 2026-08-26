@@ -1,13 +1,15 @@
 import { initTRPC } from "@trpc/server";
 import superjson from "superjson";
 import { ZodError } from "zod";
+import { db } from "@carepin/db";
 
 /**
- * Basic Context for empty starter setup
+ * Context for empty starter setup, now injecting the DB
  */
 export const createTRPCContext = async (opts?: { req?: Request }) => {
   return {
     req: opts?.req,
+    db, // Injecting the Drizzle DB instance
   };
 };
 
