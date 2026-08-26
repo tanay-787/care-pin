@@ -15,7 +15,7 @@ import { relations } from 'drizzle-orm';
 
 export const users = pgTable('users', {
   id: uuid('id').defaultRandom().primaryKey(),
-  clerkId: varchar('clerk_id', { length: 255 }).unique().notNull(),
+  authUserId: varchar('auth_user_id', { length: 255 }).unique().notNull(),
   email: varchar('email', { length: 255 }).unique().notNull(),
   phone: varchar('phone', { length: 20 }),
   fullName: varchar('full_name', { length: 255 }).notNull(),
