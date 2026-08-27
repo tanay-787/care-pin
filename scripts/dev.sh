@@ -1,9 +1,8 @@
 #!/bin/bash
-set -e
 
 # Setup cleanup on exit
 cleanup() {
-    echo -e "\n🛑 Shutting down..."
+    echo -e "\n🛑 Shutting down processes..."
     pkill -P $$ || true
     rm -f "$TUNNEL_LOG"
     exit 0
@@ -11,12 +10,13 @@ cleanup() {
 trap cleanup SIGINT SIGTERM EXIT
 
 echo "🚀 Starting Web API (coordinator-web)..."
-pnpm --filter coordinator-web dev > /dev/null 2>&1 &
+# We stream Next.js logs directly to the terminal with a [WEB] prefix
+pnpm --filter coordinator-web dev 2>&1 | sed -e 's/^/[WEB] /' &
 WEB_PID=$!
 
 echo "🚇 Starting localhost.run tunnel..."
 TUNNEL_LOG=$(mktemp)
-ssh -o StrictHostKeyChecking=no -R 80:localhost:3000 nokey@localhost.run > "$TUNNEL_LOG" 2>&1 &
+ssh -tt -o StrictHostKeyChecking=no -R 80:localhost:3000 nokey@localhost.run < /dev/null > "$TUNNEL_LOG" 2>&1 &
 SSH_PID=$!
 
 echo "⏳ Waiting for tunnel URL..."
@@ -39,6 +39,18 @@ echo "✅ Tunnel active at: $TUNNEL_URL"
 
 echo "📱 Starting Native App (nurse-mobile)..."
 export EXPO_PUBLIC_API_URL=$TUNNEL_URL
-pnpm --filter nurse-mobile start --tunnel
 
+# Start Expo using npx to capture the REAL exit code (pnpm sometimes swallows OOM exit codes as 0).
+# We also increase Node's memory limit to 4GB because bundling Tailwind v4 can cause OOM crashes at 97%.
+cd apps/nurse-mobile
+NODE_OPTIONS="--max-old-space-size=4096" npx expo start --tunnel --clear < /dev/tty
+EXPO_EXIT=$?
+
+if [ "$EXPO_EXIT" -ne 0 ]; then
+    echo -e "\n❌ Expo Native App crashed or exited with code $EXPO_EXIT."
+else
+    echo -e "\n✅ Expo Native App exited normally."
+fi
+
+# Wait for the web server (it will keep running until you Ctrl+C)
 wait $WEB_PID

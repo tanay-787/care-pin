@@ -1,0 +1,7 @@
+@import 'tailwindcss';
+@import 'uniwind';
+
+@import 'heroui-native/styles';
+
+/* Make sure to resolve from node_modules */
+@source '../node_modules/heroui-native/lib';
