@@ -1,14 +1,18 @@
-import { View } from "react-native";
+import { View, ActivityIndicator } from "react-native";
 import { Text, Card, Button } from "heroui-native";
 import { authClient } from "@/utils/auth";
-import { router } from "expo-router";
+import { useState } from "react";
 
 export default function Dashboard() {
   const { data: session } = authClient.useSession();
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const handleSignOut = async () => {
+    setIsLoggingOut(true);
     await authClient.signOut();
-    router.replace("/(auth)/sign-in");
+    // No need to manually navigate or set isLoggingOut(false) here,
+    // because AuthGuard in _layout.tsx will reactively unmount this screen
+    // and redirect the user back to the sign-in page!
   };
 
   return (
@@ -23,8 +27,12 @@ export default function Dashboard() {
         <Text className="text-slate-500 text-center">
           Your dashboard is ready. We will add shift management here soon.
         </Text>
-        <Button variant="danger" onPress={handleSignOut} className="mt-4 w-full">
-          <Button.Label>Sign out</Button.Label>
+        <Button variant="danger" onPress={handleSignOut} isDisabled={isLoggingOut} className="mt-4 w-full">
+          {isLoggingOut ? (
+            <ActivityIndicator color="white" />
+          ) : (
+            <Button.Label>Sign out</Button.Label>
+          )}
         </Button>
       </Card>
     </View>
