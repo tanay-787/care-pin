@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { router, publicProcedure } from "./trpc";
+import { router, publicProcedure, protectedProcedure } from "./trpc";
 
 export const appRouter = router({
   health: publicProcedure.query(() => {
@@ -17,6 +17,13 @@ export const appRouter = router({
         greeting: `Hello, ${input.name}! Welcome to CarePin.`,
       };
     }),
+
+  me: protectedProcedure.query(({ ctx }) => {
+    return {
+      userId: ctx.userId,
+      message: "You are successfully authenticated across the full stack!",
+    };
+  }),
 });
 
 export type AppRouter = typeof appRouter;

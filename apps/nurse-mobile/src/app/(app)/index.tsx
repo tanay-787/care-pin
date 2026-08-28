@@ -1,10 +1,12 @@
 import { View, ActivityIndicator } from "react-native";
 import { Text, Card, Button } from "heroui-native";
 import { authClient } from "@/utils/auth";
+import { trpc } from "@/utils/trpc";
 import { useState } from "react";
 
 export default function Dashboard() {
   const { data: session } = authClient.useSession();
+  const { data: trpcMe, isLoading: isTrpcLoading, error: trpcError } = trpc.me.useQuery();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const handleSignOut = async () => {
@@ -24,7 +26,19 @@ export default function Dashboard() {
         <Text className="text-2xl font-bold text-slate-800 text-center">
           Welcome, {session?.user?.name || "Nurse"}!
         </Text>
-        <Text className="text-slate-500 text-center">
+        
+        <View className="bg-slate-100 w-full p-3 rounded-lg border border-slate-200 mt-2">
+          <Text className="text-sm font-semibold text-slate-700 mb-1">tRPC Auth Status:</Text>
+          {isTrpcLoading ? (
+             <ActivityIndicator size="small" color="#0f766e" />
+          ) : trpcError ? (
+             <Text className="text-xs text-red-500">Not authenticated on API ({trpcError.message})</Text>
+          ) : (
+             <Text className="text-xs text-teal-600 font-medium">✅ {trpcMe?.message}</Text>
+          )}
+        </View>
+
+        <Text className="text-slate-500 text-center mt-2">
           Your dashboard is ready. We will add shift management here soon.
         </Text>
         <Button variant="danger" onPress={handleSignOut} isDisabled={isLoggingOut} className="mt-4 w-full">
