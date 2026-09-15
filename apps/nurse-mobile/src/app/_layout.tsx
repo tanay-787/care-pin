@@ -56,6 +56,11 @@ export default function RootLayout() {
       links: [
         httpBatchLink({
           url: (process.env.EXPO_PUBLIC_API_URL || "http://localhost:3000") + "/api/trpc",
+          headers() {
+            return {
+              "bypass-tunnel-reminder": "true",
+            };
+          },
           transformer: superjson,
           // We can attach the Better Auth token here if required for TRPC routes!
         }),
