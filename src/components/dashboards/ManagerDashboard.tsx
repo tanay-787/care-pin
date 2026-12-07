@@ -6,6 +6,7 @@ import {
   Typography,
   Layout,
   Menu,
+  Drawer,
   theme,
   Form,
   DatePicker,
@@ -20,7 +21,6 @@ import {
   GET_LOCATION_PERIMETER,
   UPDATE_LOCATION_PERIMETER,
 } from '@/lib/graphql-queries';
-import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import {
   UserOutlined,
@@ -29,7 +29,6 @@ import {
   TeamOutlined,
   BarChartOutlined,
   MenuUnfoldOutlined,
-  MenuFoldOutlined,
 } from '@ant-design/icons';
 import type { User } from '@/lib/types';
 
@@ -38,24 +37,25 @@ import OverviewTab from '@/components/manager/OverviewTab';
 import StaffTab from '@/components/manager/StaffTab';
 import ShiftLogsTab from '@/components/manager/ShiftLogsTab';
 import LocationSettingsTab from '@/components/manager/LocationSettingsTab';
+import { useDashboardSection } from '@/hooks/useDashboardSection';
 
 const { useForm } = Form;
 const { Header, Content, Footer, Sider } = Layout;
 const { useBreakpoint } = Grid;
+const managerSections = ['overview', 'staff', 'analytics', 'settings'] as const;
 
 const ManagerDashboard = ({ user }: { user: User }) => {
   const screens = useBreakpoint();
   const isMobile = !screens.md;
 
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTab] = useDashboardSection(managerSections, 'overview');
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedWorker, setSelectedWorker] = useState<string | null>(null);
   const [form] = useForm();
-  const {
-    token: { colorBgContainer, borderRadiusLG },
-  } = theme.useToken();
+  const { token } = theme.useToken();
+  const { colorBgContainer, borderRadiusLG } = token;
   const [messageApi, contextHolder] = message.useMessage();
-  const router = useRouter();
 
   // GraphQL queries and mutations
   const { data: usersData, loading: usersLoading, refetch: refetchUsers } = useQuery(GET_ALL_USERS);
@@ -128,7 +128,7 @@ const ManagerDashboard = ({ user }: { user: User }) => {
 
   const handleViewWorkerLogs = (workerId: string) => {
     setSelectedWorker(workerId);
-    setActiveTab('logs');
+    setActiveTab('analytics');
   };
 
   const handleUpdatePerimeter = async () => {
@@ -222,16 +222,30 @@ const ManagerDashboard = ({ user }: { user: User }) => {
       label: 'Staff',
     },
     {
-      key: 'logs',
+      key: 'analytics',
       icon: <ClockCircleOutlined />,
-      label: 'Shift Logs',
+      label: 'Analytics',
     },
     {
-      key: 'location',
+      key: 'settings',
       icon: <EnvironmentOutlined />,
-      label: 'Location Settings',
+      label: 'Settings',
     },
   ];
+
+  const handleNavigation = ({ key }: { key: string }) => {
+    setActiveTab(key as (typeof managerSections)[number]);
+    setMobileMenuOpen(false);
+  };
+
+  const navigationMenu = (
+    <Menu
+      mode="inline"
+      selectedKeys={[activeTab]}
+      items={menuItems}
+      onClick={handleNavigation}
+    />
+  );
 
   const renderContent = () => {
     switch (activeTab) {
@@ -251,7 +265,7 @@ const ManagerDashboard = ({ user }: { user: User }) => {
         );
       case 'staff':
         return <StaffTab users={allUsers} onViewWorkerLogs={handleViewWorkerLogs} />;
-      case 'logs':
+      case 'analytics':
         return (
           <ShiftLogsTab
             shifts={getShiftHistory()}
@@ -260,7 +274,7 @@ const ManagerDashboard = ({ user }: { user: User }) => {
             onSelectWorker={setSelectedWorker}
           />
         );
-      case 'location':
+      case 'settings':
         return (
           <LocationSettingsTab
             perimeterSettings={perimeterSettings}
@@ -289,33 +303,29 @@ const ManagerDashboard = ({ user }: { user: User }) => {
     <>
       {contextHolder}
       <Layout style={{ minHeight: '100vh' }}>
-        <Sider
-          collapsible
-          collapsed={collapsed}
-          onCollapse={(value) => setCollapsed(value)}
-          style={siderStyle}
-          breakpoint="lg"
-          collapsedWidth={isMobile ? 0 : 80}
-          trigger={isMobile ? null : undefined}
-        >
-          <div className="demo-logo-vertical" />
-          <Menu
-            theme="dark"
-            mode="inline"
-            defaultSelectedKeys={[activeTab]}
-            selectedKeys={[activeTab]}
-            items={menuItems}
-            onClick={({ key }) => {
-              setActiveTab(key as string);
-              if (isMobile) setCollapsed(true);
+        {!isMobile && (
+          <Sider
+            theme="light"
+            collapsible
+            collapsed={collapsed}
+            onCollapse={setCollapsed}
+            style={{
+              ...siderStyle,
+              background: colorBgContainer,
+              borderRight: `1px solid ${token.colorBorderSecondary}`,
             }}
-          />
-        </Sider>
+            width={224}
+            collapsedWidth={80}
+          >
+            <div style={{ height: 16 }} />
+            {navigationMenu}
+          </Sider>
+        )}
         <Layout>
-          <div style={{ position: 'sticky', top: 0, zIndex: 1, width: '100%', background: colorBgContainer, display: 'flex', alignItems: 'center' }}>
-            <DashboardNavBar 
-              backIcon={isMobile ? (collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />) : null}
-              onBack={isMobile ? () => setCollapsed(!collapsed) : undefined}
+          <div style={{ width: '100%', background: colorBgContainer, display: 'flex', alignItems: 'center' }}>
+            <DashboardNavBar
+              backIcon={isMobile ? <MenuUnfoldOutlined /> : null}
+              onBack={isMobile ? () => setMobileMenuOpen(true) : undefined}
             />
           </div>
           <Content style={{ margin: isMobile ? '8px 8px 0' : '24px 16px 0', overflow: 'initial' }}>
@@ -331,6 +341,15 @@ const ManagerDashboard = ({ user }: { user: User }) => {
             </div>
           </Content>
         </Layout>
+        <Drawer
+          title="Navigation"
+          placement="left"
+          open={isMobile && mobileMenuOpen}
+          onClose={() => setMobileMenuOpen(false)}
+          styles={{ body: { padding: 0 } }}
+        >
+          {navigationMenu}
+        </Drawer>
       </Layout>
     </>
   );
