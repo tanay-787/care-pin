@@ -19,13 +19,13 @@ const StaffTab: FC<StaffTabProps> = ({ users, onViewWorkerLogs }) => {
   return (
     <Card 
       title="Staff Management" 
-      size={isMobile ? "small" : "default"}
+      size={isMobile ? "small" : "medium"}
       styles={{ body: { padding: isMobile ? 0 : "24px" } }}
     >
       <Table
         dataSource={users}
         rowKey="id"
-        pagination={{ pageSize: 4, size: isMobile ? "small" : "default" }}
+        pagination={{ pageSize: 4, size: isMobile ? "small" : "medium" }}
         scroll={{ x: "max-content" }}
         size={isMobile ? "small" : "middle"}
         columns={[

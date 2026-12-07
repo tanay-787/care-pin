@@ -79,7 +79,7 @@ export default function HistoryScreen({ workerStats, workerHistory, shiftsLoadin
           </span>
         }
         styles={{ body: { padding: isMobile ? 0 : "24px" } }}
-        size={isMobile ? "small" : "default"}
+        size={isMobile ? "small" : "medium"}
       >
         {shiftsLoading ? (
           <div style={{ padding: 16 }}>
@@ -89,7 +89,7 @@ export default function HistoryScreen({ workerStats, workerHistory, shiftsLoadin
           <Table
             columns={historyColumns}
             dataSource={workerHistory}
-            pagination={{ pageSize: 10, size: isMobile ? "small" : "default" }}
+            pagination={{ pageSize: 10, size: isMobile ? "small" : "medium" }}
             scroll={{ x: "max-content" }}
             size={isMobile ? "small" : "middle"}
           />

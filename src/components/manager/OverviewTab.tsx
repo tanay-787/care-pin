@@ -109,7 +109,7 @@ const OverviewTab: FC<OverviewTabProps> = ({
 
       <Card
         title="Currently Working Staff"
-        size={isMobile ? 'small' : 'default'}
+        size={isMobile ? 'small' : 'medium'}
         styles={{ body: { padding: isMobile ? 0 : '24px' } }}
         extra={
           <Button
@@ -130,7 +130,7 @@ const OverviewTab: FC<OverviewTabProps> = ({
             return { ...worker, currentShift };
           })}
           rowKey="id"
-          pagination={{ pageSize: 4, size: isMobile ? 'small' : 'default' }}
+          pagination={{ pageSize: 4, size: isMobile ? 'small' : 'medium' }}
           scroll={{ x: 'max-content' }}
           size={isMobile ? 'small' : 'middle'}
           columns={[

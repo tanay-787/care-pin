@@ -15,7 +15,7 @@ CarePin was developed as a take-home assignment project for lief@healthcare comp
 CarePin is built using modern web technologies:
 
 - **Frontend:**
-  - Next.js 15 - Fullstack React framework for production
+  - Next.js 16 - Fullstack React framework for production
   - Ant Design v5 - UI component library
   - Serwist - Progressive Web App (PWA) capabilities
 

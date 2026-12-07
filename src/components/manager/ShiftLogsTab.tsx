@@ -21,7 +21,7 @@ const ShiftLogsTab: FC<ShiftLogsTabProps> = ({ shifts, workers, selectedWorker, 
   return (
     <Card 
       title="All Shift Logs" 
-      size={isMobile ? "small" : "default"}
+      size={isMobile ? "small" : "medium"}
       styles={{ body: { padding: isMobile ? 0 : "24px" } }}
     >
       <Space style={{ marginBottom: 16, padding: isMobile ? "12px 12px 0" : 0 }}>
@@ -42,7 +42,7 @@ const ShiftLogsTab: FC<ShiftLogsTabProps> = ({ shifts, workers, selectedWorker, 
         dataSource={shifts.filter((s) => (selectedWorker ? s.user.id === selectedWorker : true))}
         rowKey="id"
         scroll={{ x: "max-content" }}
-        pagination={{ pageSize: 4, size: isMobile ? "small" : "default" }}
+        pagination={{ pageSize: 4, size: isMobile ? "small" : "medium" }}
         size={isMobile ? "small" : "middle"}
         columns={[
           { title: "Worker", dataIndex: "workerName", render: (name: string) => <Text strong>{name}</Text> },

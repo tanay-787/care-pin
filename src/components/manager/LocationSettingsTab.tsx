@@ -22,7 +22,7 @@ const LocationSettingsTab: FC<LocationSettingsTabProps> = ({ perimeterSettings, 
   return (
     <Card 
       title="GPS Perimeter Management" 
-      size={isMobile ? "small" : "default"}
+      size={isMobile ? "small" : "medium"}
       styles={{ body: { padding: isMobile ? "12px" : "24px" } }}
     >
       {perimeterSettings ? (
