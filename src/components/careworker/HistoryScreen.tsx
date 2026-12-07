@@ -1,109 +1,170 @@
-// components/HistoryScreen.tsx
-"use client";
+"use client"
 
-import React from "react";
-import { Row, Col, Card, Statistic, Table, Alert, Grid } from "antd";
-import { HistoryOutlined, ClockCircleOutlined, BarChartOutlined, TeamOutlined } from "@ant-design/icons";
-import type { Shift } from "@/lib/types"; // Define your own types
+import {
+  Card,
+  DotLoading,
+  Empty,
+  List,
+  Tag,
+} from "antd-mobile"
+import {
+  CalendarOutline,
+  ClockCircleOutline,
+  HistogramOutline,
+  UnorderedListOutline,
+} from "antd-mobile-icons"
+import type { Shift } from "@/lib/types"
 
-const { useBreakpoint } = Grid;
+type WorkerHistoryItem = Omit<Shift, "duration"> & {
+  durationLabel: string
+  totalHours: number
+}
 
 interface HistoryScreenProps {
   workerStats: {
-    totalShifts: string;
-    totalHours: string;
-    avgHoursPerShift: string;
-    thisWeekHours: string;
-  };
-  workerHistory: Shift[];
-  shiftsLoading: boolean;
-  historyColumns: any[];
+    totalShifts: number
+    totalHours: string
+    avgHoursPerShift: string
+    thisWeekHours: string
+  }
+  workerHistory: WorkerHistoryItem[]
+  shiftsLoading: boolean
 }
 
-export default function HistoryScreen({ workerStats, workerHistory, shiftsLoading, historyColumns }: HistoryScreenProps) {
-  const screens = useBreakpoint();
-  const isMobile = !screens.md;
+function formatTime(timestamp: string | null) {
+  if (!timestamp) return "In progress"
+  return new Date(Number(timestamp)).toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit",
+  })
+}
+
+export default function HistoryScreen({
+  workerStats,
+  workerHistory,
+  shiftsLoading,
+}: HistoryScreenProps) {
+  const statistics = [
+    {
+      label: "Total shifts",
+      value: workerStats.totalShifts,
+      icon: <UnorderedListOutline />,
+      suffix: "",
+    },
+    {
+      label: "Total hours",
+      value: workerStats.totalHours,
+      icon: <ClockCircleOutline />,
+      suffix: "hrs",
+    },
+    {
+      label: "Avg. per shift",
+      value: workerStats.avgHoursPerShift,
+      icon: <HistogramOutline />,
+      suffix: "hrs",
+    },
+    {
+      label: "This week",
+      value: workerStats.thisWeekHours,
+      icon: <CalendarOutline />,
+      suffix: "hrs",
+    },
+  ]
 
   return (
-    <div style={{ padding: isMobile ? "0px" : "0 8px" }}>
-      <Row gutter={[isMobile ? 8 : 16, isMobile ? 8 : 16]} style={{ marginBottom: isMobile ? 16 : 24 }}>
-        <Col xs={12} sm={12} md={6}>
-          <Card size="small" styles={{ body: { padding: isMobile ? "8px" : "12px" } }}>
-            <Statistic
-              title={<span style={{ fontSize: isMobile ? "12px" : "14px" }}>Total Shifts</span>}
-              value={workerStats.totalShifts}
-              prefix={<HistoryOutlined style={{ fontSize: isMobile ? "14px" : "16px" }} />}
-              valueStyle={{ fontSize: isMobile ? "18px" : "24px" }}
-            />
-          </Card>
-        </Col>
-        <Col xs={12} sm={12} md={6}>
-          <Card size="small" styles={{ body: { padding: isMobile ? "8px" : "12px" } }}>
-            <Statistic
-              title={<span style={{ fontSize: isMobile ? "12px" : "14px" }}>Total Hours</span>}
-              value={workerStats.totalHours}
-              suffix={<span style={{ fontSize: isMobile ? "12px" : "14px" }}>hrs</span>}
-              prefix={<ClockCircleOutlined style={{ fontSize: isMobile ? "14px" : "16px" }} />}
-              valueStyle={{ fontSize: isMobile ? "18px" : "24px" }}
-            />
-          </Card>
-        </Col>
-        <Col xs={12} sm={12} md={6}>
-          <Card size="small" styles={{ body: { padding: isMobile ? "8px" : "12px" } }}>
-            <Statistic
-              title={<span style={{ fontSize: isMobile ? "12px" : "14px" }}>Avg Hours/Shift</span>}
-              value={workerStats.avgHoursPerShift}
-              suffix={<span style={{ fontSize: isMobile ? "12px" : "14px" }}>hrs</span>}
-              prefix={<BarChartOutlined style={{ fontSize: isMobile ? "14px" : "16px" }} />}
-              valueStyle={{ fontSize: isMobile ? "18px" : "24px" }}
-            />
-          </Card>
-        </Col>
-        <Col xs={12} sm={12} md={6}>
-          <Card size="small" styles={{ body: { padding: isMobile ? "8px" : "12px" } }}>
-            <Statistic
-              title={<span style={{ fontSize: isMobile ? "12px" : "14px" }}>This Week</span>}
-              value={workerStats.thisWeekHours}
-              suffix={<span style={{ fontSize: isMobile ? "12px" : "14px" }}>hrs</span>}
-              prefix={<TeamOutlined style={{ fontSize: isMobile ? "14px" : "16px" }} />}
-              valueStyle={{ fontSize: isMobile ? "18px" : "24px" }}
-            />
-          </Card>
-        </Col>
-      </Row>
-
-      <Card
-        title={
-          <span>
-            <HistoryOutlined /> My Shift History
-          </span>
-        }
-        styles={{ body: { padding: isMobile ? 0 : "24px" } }}
-        size={isMobile ? "small" : "medium"}
+    <div style={{ display: "grid", gap: 16, padding: "12px 12px 20px" }}>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+          gap: 8,
+        }}
       >
+        {statistics.map((statistic) => (
+          <Card
+            key={statistic.label}
+            title={
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  color: "var(--adm-color-weak)",
+                  fontSize: 13,
+                }}
+              >
+                <span aria-hidden="true" style={{ color: "var(--adm-color-primary)" }}>
+                  {statistic.icon}
+                </span>
+                {statistic.label}
+              </div>
+            }
+            bodyStyle={{ padding: "4px 12px 12px" }}
+          >
+            <strong style={{ fontSize: 24, lineHeight: 1.2 }}>
+              {statistic.value}
+            </strong>
+            {statistic.suffix && (
+              <span
+                style={{
+                  marginLeft: 5,
+                  color: "var(--adm-color-weak)",
+                  fontSize: 12,
+                }}
+              >
+                {statistic.suffix}
+              </span>
+            )}
+          </Card>
+        ))}
+      </div>
+
+      <List header="Shift history">
         {shiftsLoading ? (
-          <div style={{ padding: 16 }}>
-            <Alert message="Loading shift history..." type="info" showIcon />
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+              padding: 24,
+              color: "var(--adm-color-weak)",
+            }}
+          >
+            <DotLoading color="primary" />
+            Loading shifts
           </div>
         ) : workerHistory.length > 0 ? (
-          <Table
-            columns={historyColumns}
-            dataSource={workerHistory}
-            pagination={{ pageSize: 10, size: isMobile ? "small" : "medium" }}
-            scroll={{ x: "max-content" }}
-            size={isMobile ? "small" : "middle"}
-          />
-        ) : (
-          <div style={{ padding: 16 }}>
-            <Alert
-              message="No shift history found"
-              description="Your shift history will appear here once you start clocking in and out."
-              type="info"
-              showIcon
+          workerHistory.map((shift) => (
+            <List.Item
+              key={shift.id}
+              title={new Date(Number(shift.clockInTime)).toLocaleDateString()}
+              extra={
+                <Tag
+                  color={shift.status === "CLOCKED_IN" ? "success" : "default"}
+                  fill="outline"
+                >
+                  {shift.status === "CLOCKED_IN" ? "Active" : "Completed"}
+                </Tag>
+              }
+              description={
+                <div style={{ display: "grid", gap: 4 }}>
+                  <span>
+                    In {formatTime(shift.clockInTime)} · Out{" "}
+                    {formatTime(shift.clockOutTime)}
+                  </span>
+                  <span>Duration {shift.durationLabel}</span>
+                  {shift.notes && <span>Note: {shift.notes}</span>}
+                </div>
+              }
             />
+          ))
+        ) : (
+          <div style={{ padding: 20 }}>
+            <Empty description="Your shift history will appear here after your first check-in." />
           </div>
         )}
-      </Card>
+      </List>
     </div>
-  );
+  )
 }

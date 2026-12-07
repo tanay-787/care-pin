@@ -2,48 +2,25 @@
 
 import { useState, useEffect, useCallback } from "react"
 import { useQuery, useMutation } from "@apollo/client"
-import {
-  Tag,
-  Typography,
-  Tabs,
-
-  Input,
-
-
-  Modal,
-
-  DatePicker,
-  message,
-  Grid
-} from "antd"
+import { Grid, message } from "antd"
+import { Button, Popup, TabBar, TextArea } from "antd-mobile"
 const { useBreakpoint } = Grid;
-import { CloseOutline, MoreOutline, SearchOutline } from 'antd-mobile-icons'
-import {
-  ClockCircleOutlined,
-  HistoryOutlined,
-} from "@ant-design/icons"
+import { AppOutline, UnorderedListOutline } from "antd-mobile-icons"
 import {
   GET_LOCATION_PERIMETER,
   GET_USER_SHIFTS,
   CLOCK_IN,
   CLOCK_OUT,
-  GREET_USER,
 } from "@/lib/graphql-queries"
 import { getUserLocation } from "@/lib/get-location"
 import { getAddressFromCoords } from "@/lib/get-address"
-import LocationTracker from "@/components/pwa/LocationTracker"
 import type { User } from "@/lib/types"
 import ClockScreen from "@/components/careworker/ClockScreen";
 import HistoryScreen from "@/components/careworker/HistoryScreen";
-import { NavBar, TabBar, Space } from "antd-mobile";
-import UserButton from "../UserButton";
-import Image from "next/image";
-import Logo from "../../../public/logo.png"
-import DashboardNavBar from "./NavBar";
+import WorkerNavBar from "@/components/careworker/WorkerNavBar"
+import { useDashboardSection } from "@/hooks/useDashboardSection"
 
-const { Title, Text, Paragraph } = Typography
-const { TabPane } = Tabs
-const { RangePicker } = DatePicker
+const workerSections = ["home", "history"] as const
 
 const CareWorkerDashboard = ({ user }: { user: User }) => {
   const [currentShift, setCurrentShift] = useState<any>(null)
@@ -53,9 +30,8 @@ const CareWorkerDashboard = ({ user }: { user: User }) => {
   const [noteModalVisible, setNoteModalVisible] = useState(false)
   const [clockAction, setClockAction] = useState<"in" | "out">("in")
   const [note, setNote] = useState("")
-  const [activeTab, setActiveTab] = useState("dashboard")
   const [messageApi, contextHolder] = message.useMessage();
-  const [activeKey, setActiveKey] = useState<'clock' | 'history'>('clock');
+  const [activeTab, setActiveTab] = useDashboardSection(workerSections, "home")
 
 
   const {
@@ -66,7 +42,7 @@ const CareWorkerDashboard = ({ user }: { user: User }) => {
     variables: { userId: user.id },
   })
 
-  const { data: perimeterData, loading: perimeterLoading } = useQuery(GET_LOCATION_PERIMETER, {
+  const { data: perimeterData } = useQuery(GET_LOCATION_PERIMETER, {
     pollInterval: 30000, // Poll every 30 seconds for perimeter updates
   })
 
@@ -221,9 +197,7 @@ const CareWorkerDashboard = ({ user }: { user: User }) => {
         return {
           ...shift,
           key: shift.id,
-          clockInTimeFormatted: new Date(clockIn).toLocaleString(),
-          clockOutTimeFormatted: clockOut ? new Date(clockOut).toLocaleString() : "Still clocked in",
-          duration: durationHours !== null
+          durationLabel: durationHours !== null
             ? `${durationHours.toFixed(2)}h`
             : formatDuration(clockIn),
           totalHours: durationHours !== null ? durationHours : 0,
@@ -258,49 +232,6 @@ const CareWorkerDashboard = ({ user }: { user: User }) => {
   const workerStats = getWorkerStats()
   const perimeter = perimeterData?.getLocationPerimeter
 
-  const historyColumns = [
-    {
-      title: "Date",
-      dataIndex: "clockInTime",
-      key: "clockInDate",
-      render: (time: string) => new Date(parseInt(time, 10)).toLocaleDateString(),
-    },
-    {
-      title: "Clock In",
-      dataIndex: "clockInTime",
-      key: "clockInTime",
-      render: (time: string) => new Date(parseInt(time, 10)).toLocaleTimeString(),
-    },
-    {
-      title: "Clock Out",
-      dataIndex: "clockOutTimeFormatted",
-      key: "clockOut",
-      render: (time: string) => (time === "Still clocked in" ? time : time.split(" ")[1]),
-    },
-    {
-      title: "Duration",
-      dataIndex: "duration",
-      key: "duration",
-    },
-    {
-      title: "Status",
-      dataIndex: "status",
-      key: "status",
-      render: (status: string) => (
-        <Tag color={status === "CLOCKED_IN" ? "green" : "default"}>
-          {status === "CLOCKED_IN" ? "Active" : "Completed"}
-        </Tag>
-      ),
-    },
-    {
-      title: "Clock In Note",
-      dataIndex: "notes",
-      key: "clockInNote",
-      ellipsis: true,
-    },
-  ]
-
-
   const screens = useBreakpoint();
   const isMobile = !screens.md;
 
@@ -308,51 +239,107 @@ const CareWorkerDashboard = ({ user }: { user: User }) => {
     <>
       {contextHolder}
 
-      <div style={{ height: '100dvh', display: 'flex', flexDirection: 'column' }}>
-        {/* Main content area */}
-      <DashboardNavBar />
+      <div style={{ height: "100dvh", display: "flex", flexDirection: "column" }}>
+        <WorkerNavBar />
 
-        <div style={{ flex: 1, overflow: 'auto', padding: activeKey === 'clock' ? 0 : (isMobile ? '8px 4px' : 16) }}>
-          {activeKey === 'clock' ? <ClockScreen currentShift={currentShift}
-            clockLoading={clockLoading}
-            perimeter={perimeter}
-            isWithinPerimeter={isWithinPerimeter}
-            formatDuration={formatDuration}
-            handleClockAction={handleClockAction} /> : <HistoryScreen workerStats={workerStats}
+        <div
+          style={{
+            flex: 1,
+            minHeight: 0,
+            overflow: "auto",
+            padding: activeTab === "home" ? 0 : isMobile ? "8px 4px" : 16,
+          }}
+        >
+          {activeTab === "home" ? (
+            <ClockScreen
+              currentShift={currentShift}
+              clockLoading={clockLoading}
+              perimeter={perimeter}
+              isWithinPerimeter={isWithinPerimeter}
+              handleClockAction={handleClockAction}
+            />
+          ) : (
+            <HistoryScreen
+              workerStats={workerStats}
               workerHistory={workerHistory}
               shiftsLoading={shiftsLoading}
-              historyColumns={historyColumns} />}
+            />
+          )}
         </div>
 
-        {/* Bottom TabBar */}
-        <TabBar activeKey={activeKey} onChange={(key: string) => {
-          setActiveKey(key as 'clock' | 'history');
-        }}>
-          <TabBar.Item key="clock" icon={<ClockCircleOutlined />} title="Clock In/Out" />
-          <TabBar.Item key="history" icon={<HistoryOutlined />} title="Shift History" />
-        </TabBar>
+        <nav
+          aria-label="Care worker navigation"
+          style={{
+            flexShrink: 0,
+            borderTop: "1px solid var(--adm-color-border)",
+            background: "var(--adm-color-background)",
+          }}
+        >
+          <TabBar
+            activeKey={activeTab}
+            onChange={(key) =>
+              setActiveTab(key as (typeof workerSections)[number])
+            }
+            safeArea
+          >
+            <TabBar.Item key="home" icon={<AppOutline />} title="Home" />
+            <TabBar.Item
+              key="history"
+              icon={<UnorderedListOutline />}
+              title="Shift History"
+            />
+          </TabBar>
+        </nav>
       </div>
 
-      {/* Note Modal */}
-      <Modal
-        title={`${clockAction === "in" ? "Clock In" : "Clock Out"} - Add Note`}
-        open={noteModalVisible}
-        onOk={confirmClockAction}
-        onCancel={() => setNoteModalVisible(false)}
-        confirmLoading={clockLoading}
-        okText={clockAction === "in" ? "Clock In" : "Clock Out"}
+      <Popup
+        visible={noteModalVisible}
+        position="bottom"
+        closeOnMaskClick={!clockLoading}
+        onMaskClick={() => setNoteModalVisible(false)}
+        bodyStyle={{
+          borderTopLeftRadius: 20,
+          borderTopRightRadius: 20,
+          padding: "20px 16px calc(16px + env(safe-area-inset-bottom))",
+        }}
       >
-        <Space direction="vertical" style={{ width: "100%" }}>
-          <Text>Add an optional note for this {clockAction === "in" ? "clock in" : "clock out"}:</Text>
-          <Input.TextArea
+        <div style={{ display: "grid", gap: 16 }}>
+          <div>
+            <strong>
+              {clockAction === "in" ? "Clock in" : "Clock out"}
+            </strong>
+            <div style={{ color: "var(--adm-color-weak)", marginTop: 4 }}>
+              Add an optional note for this shift action.
+            </div>
+          </div>
+          <TextArea
             rows={3}
             value={note}
-            onChange={(e) => setNote(e.target.value)}
+            onChange={setNote}
             placeholder={`Optional note for ${clockAction === "in" ? "starting" : "ending"} your shift...`}
             maxLength={200}
+            showCount
           />
-        </Space>
-      </Modal>
+          <div style={{ display: "flex", gap: 12 }}>
+            <Button
+              block
+              fill="outline"
+              disabled={clockLoading}
+              onClick={() => setNoteModalVisible(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              block
+              color="primary"
+              loading={clockLoading}
+              onClick={confirmClockAction}
+            >
+              {clockAction === "in" ? "Clock In" : "Clock Out"}
+            </Button>
+          </div>
+        </div>
+      </Popup>
     </>
   )
 }

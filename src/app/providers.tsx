@@ -1,7 +1,12 @@
 "use client"
 
 import type { ReactNode } from "react"
-import { createContext, useContext, useSyncExternalStore } from "react"
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useSyncExternalStore,
+} from "react"
 import { Auth0Provider } from "@auth0/nextjs-auth0"
 import { App, ConfigProvider, theme } from "antd"
 import { ApolloWrapper } from "@/lib/apollo-wrapper"
@@ -87,6 +92,13 @@ export function Providers({ children }: { children: ReactNode }) {
   )
   const colorScheme =
     preference === "system" ? systemColorScheme : preference
+
+  useEffect(() => {
+    document.documentElement.setAttribute(
+      "data-prefers-color-scheme",
+      colorScheme,
+    )
+  }, [colorScheme])
 
   return (
     <Auth0Provider>
