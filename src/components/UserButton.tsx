@@ -1,97 +1,223 @@
-'use client';
+"use client"
 
-import { Dropdown, Button, Avatar, Typography, Space, Switch } from 'antd';
-import type { MenuProps } from 'antd';
-import { UserOutlined, LogoutOutlined } from '@ant-design/icons';
-import { useUser } from '@auth0/nextjs-auth0'; // To get the authenticated Auth0 user
-import { useQuery } from '@apollo/client';
-import { GET_CURRENT_USER } from '@/lib/graphql-queries';
-import Link from 'next/link'; // For navigation links (if needed)
-import { useAutoGeoAlerts } from '@/hooks/useAutoGeoAlerts';
+import {
+  Avatar,
+  Button,
+  Dropdown,
+  Space,
+  Switch,
+  Typography,
+} from "antd"
+import type { MenuProps } from "antd"
+import {
+  DesktopOutlined,
+  LogoutOutlined,
+  MoonOutlined,
+  SunOutlined,
+  UserOutlined,
+} from "@ant-design/icons"
+import { useUser } from "@auth0/nextjs-auth0"
+import { useQuery } from "@apollo/client"
+import Link from "next/link"
+import { useAutoGeoAlerts } from "@/hooks/useAutoGeoAlerts"
+import { useThemePreference } from "@/app/providers"
+import { GET_CURRENT_USER } from "@/lib/graphql-queries"
 
-const { Text } = Typography;
+const { Text } = Typography
 
-interface UserButtonProps{
-  size?: 'small' | 'large' | 'default';
+interface UserButtonProps {
+  size?: "small" | "large" | "default"
 }
 
-const UserButton: React.FC<UserButtonProps> = ({ size = 'default'}) => {
-  const { user, error, isLoading: auth0Loading } = useUser(); // Get the authenticated Auth0 user
-  const { data: dbUserData, loading: dbLoading } = useQuery(GET_CURRENT_USER, { skip: !user });
-  const { autoEnabled, toggleAutoGeo, contextHolder } = useAutoGeoAlerts();
-  
+const UserButton = ({ size = "default" }: UserButtonProps) => {
+  const { user, error, isLoading: auth0Loading } = useUser()
+  const { data: dbUserData, loading: dbLoading } = useQuery(GET_CURRENT_USER, {
+    skip: !user,
+  })
+  const { autoEnabled, toggleAutoGeo, contextHolder } = useAutoGeoAlerts()
+  const { colorScheme, preference, setPreference } = useThemePreference()
+
+  const appearanceItems: MenuProps["items"] = [
+    {
+      key: "theme-switch",
+      label: (
+        <div
+          onClick={(event) => event.stopPropagation()}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 24,
+            minWidth: 190,
+          }}
+        >
+          <div>
+            <Text>Dark mode</Text>
+            <Text type="secondary" style={{ display: "block", fontSize: 12 }}>
+              {preference === "system"
+                ? `Using system (${colorScheme})`
+                : "Manual preference"}
+            </Text>
+          </div>
+          <Switch
+            size="small"
+            checked={colorScheme === "dark"}
+            aria-label="Toggle dark mode"
+            onChange={(checked) => setPreference(checked ? "dark" : "light")}
+          />
+        </div>
+      ),
+    },
+    {
+      key: "system-theme",
+      icon: <DesktopOutlined />,
+      label: "Use system theme",
+      disabled: preference === "system",
+    },
+  ]
+
+  const handleMenuClick: MenuProps["onClick"] = ({ key }) => {
+    if (key === "system-theme") {
+      setPreference("system")
+    }
+  }
+
+  const appearanceControl = (
+    <Dropdown
+      menu={{ items: appearanceItems, onClick: handleMenuClick }}
+      placement="bottomRight"
+      trigger={["click"]}
+    >
+      <Button
+        type="text"
+        aria-label="Appearance settings"
+        title="Appearance settings"
+        icon={colorScheme === "dark" ? <MoonOutlined /> : <SunOutlined />}
+      />
+    </Dropdown>
+  )
+
   if (auth0Loading || dbLoading) {
-    // Optional: Show a loading state while fetching user
-    return <Button type="text" loading shape="circle" icon={<UserOutlined />} />;
+    return (
+      <Space size="small">
+        {appearanceControl}
+        <Button type="text" loading shape="circle" icon={<UserOutlined />} />
+      </Space>
+    )
   }
 
   if (error || !user) {
-    // Optional: Show a login button or handle error
     return (
-      <Button type="primary" style={{ borderRadius: "999px"}}>
-        <a href="/auth/login">Sign In</a> {/* Link to your Auth0 login route */}
-      </Button>
-    );
+      <Space size="small">
+        {appearanceControl}
+        <Button type="primary" href="/auth/login">
+          Sign In
+        </Button>
+      </Space>
+    )
   }
 
-  const dbUser = dbUserData?.getCurrentUser;
-  const isCareWorker = dbUser?.role === 'CARE_WORKER';
+  const dbUser = dbUserData?.getCurrentUser
+  const isCareWorker = dbUser?.role === "CARE_WORKER"
 
-  // Get user's initials for avatar
   const initials = user.name
-    ? user.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase()
+    ? user.name
+        .split(" ")
+        .map((name) => name[0])
+        .join("")
+        .substring(0, 2)
+        .toUpperCase()
     : user.email
-    ? user.email[0].toUpperCase()
-    : '?';
+      ? user.email[0].toUpperCase()
+      : "?"
 
-  const menuItems: MenuProps['items'] = [
+  const menuItems: MenuProps["items"] = [
     {
-      key: 'user-info',
+      key: "user-info",
       disabled: true,
       label: (
         <Space>
-          <Avatar size={'large'} icon={<UserOutlined />} src={user.picture}>{initials}</Avatar> {/* Use user.picture for profile image if available */}
+          <Avatar size="large" icon={<UserOutlined />} src={user.picture}>
+            {initials}
+          </Avatar>
           <div>
-            <Text strong>{user.userName || user.email}</Text> {/* Display name or email */}
-            {user.email && <Text type="secondary" style={{ display: 'block' }}>{user.email}</Text>} {/* Display email if available */}
+            <Text strong>{user.userName || user.email}</Text>
+            {user.email && (
+              <Text type="secondary" style={{ display: "block" }}>
+                {user.email}
+              </Text>
+            )}
           </div>
         </Space>
       ),
     },
     {
-      type: 'divider' as const,
+      type: "divider",
     },
-    // Conditionally include Auto Alerts only for Care Workers
-    ...(isCareWorker ? [
-      {
-        key: 'auto-geo',
-        label: (
-          <div onClick={(e) => e.stopPropagation()} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', minWidth: '160px' }}>
-            <Text>Auto Alerts</Text>
-            <Switch size="small" checked={autoEnabled} onChange={toggleAutoGeo} />
-          </div>
-        ),
-      },
-      {
-        type: 'divider' as const,
-      }
-    ] : []),
+    ...appearanceItems,
     {
-      key: 'logout',
-      icon: <LogoutOutlined style={{ color: 'red' }} />,
-      danger: true,
-      label: <Link href="/auth/logout">Logout</Link>, // Link to your Auth0 logout route
+      type: "divider",
     },
-  ];
+    ...(isCareWorker
+      ? [
+          {
+            key: "auto-geo",
+            label: (
+              <div
+                onClick={(event) => event.stopPropagation()}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  minWidth: 160,
+                }}
+              >
+                <Text>Auto Alerts</Text>
+                <Switch
+                  size="small"
+                  checked={autoEnabled}
+                  onChange={toggleAutoGeo}
+                />
+              </div>
+            ),
+          },
+          { type: "divider" as const },
+        ]
+      : []),
+    {
+      key: "logout",
+      icon: <LogoutOutlined />,
+      danger: true,
+      label: <Link href="/auth/logout">Logout</Link>,
+    },
+  ]
 
   return (
     <>
       {contextHolder}
-      <Dropdown menu={{ items: menuItems }} placement="bottomRight" arrow>
-        <Button type="text" size='large' shape="circle" icon={user.picture ? <Avatar size={size} src={user.picture} /> : <Avatar size={size} icon={<UserOutlined />}>{initials}</Avatar>} />
+      <Dropdown
+        menu={{ items: menuItems, onClick: handleMenuClick }}
+        placement="bottomRight"
+        arrow
+      >
+        <Button
+          type="text"
+          size="large"
+          shape="circle"
+          aria-label="User menu"
+          icon={
+            user.picture ? (
+              <Avatar size={size} src={user.picture} />
+            ) : (
+              <Avatar size={size} icon={<UserOutlined />}>
+                {initials}
+              </Avatar>
+            )
+          }
+        />
       </Dropdown>
     </>
-  );
-};
+  )
+}
 
-export default UserButton;
+export default UserButton
