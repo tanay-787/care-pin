@@ -100,7 +100,7 @@
 .heroTitle:global(.ant-typography) {
   margin: 18px 0 20px;
   color: var(--ant-color-text);
-  font-size: clamp(44px, 6vw, 76px);
+  font-size: clamp(56px, 12vw, 76px);
   font-weight: 700;
   letter-spacing: -0.055em;
   line-height: 1.03;
@@ -173,7 +173,7 @@
 }
 
 .sectionHeading {
-  max-width: 680px;
+  max-width: 780px;
   margin: 0 auto 40px;
   text-align: center;
 }
@@ -203,20 +203,22 @@
 }
 
 .featureCard:global(.ant-card):hover {
-  transform: translateY(-4px);
-  border-color: color-mix(in srgb, var(--ant-color-primary) 35%, var(--ant-color-border-secondary));
+  /*transform: translateY(-4px);*/
+  /*border-color: color-mix(in srgb, var(--ant-color-primary) 35%, var(--ant-color-border-secondary));*/
   box-shadow: 0 16px 36px color-mix(in srgb, var(--ant-color-text) 8%, transparent);
 }
 
-.featureCard :global(.ant-card-body) {
+/*.featureCard :global(.ant-card-body) {
   padding: 18px 20px 22px;
-}
+}*/
 
 .featureImage {
   position: relative;
   overflow: hidden;
+  border-top-left-radius: 18px;
+  border-top-right-radius: 18px;
   aspect-ratio: 1.55;
-  margin: -18px -20px 20px;
+  margin: -24px -24px 24px;
   background: var(--ant-color-bg-layout);
 }
 

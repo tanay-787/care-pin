@@ -23,15 +23,15 @@ export default function HeroSection({ user }: HeroSectionProps) {
       <section className={styles.heroSection}>
         <div className={styles.heroInner}>
           <div className={styles.heroCopy}>
-            <Text className={styles.eyebrow}>SIMPLE CHECK-INS. BETTER CARE.</Text>
+            {/*<Text className={styles.eyebrow}>SIMPLE CHECK-INS. BETTER CARE.</Text>*/}
             <Title level={1} className={styles.heroTitle}>
-              Care check-ins,
+              Care checkins,
               <br />
               <span>managed.</span>
             </Title>
             <Paragraph className={styles.heroDescription}>
               Simple location tracking that just works, so you can focus on
-              what matters most — providing great care.
+              what matters most - providing great care.
             </Paragraph>
             <Space size="middle" wrap className={styles.heroActions}>
               <Button

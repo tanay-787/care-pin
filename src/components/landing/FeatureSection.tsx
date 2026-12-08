@@ -33,7 +33,6 @@ export default function FeatureSection({
     <section id="features" className={styles.featuresSection}>
       <div className={styles.sectionInner}>
         <div className={styles.sectionHeading}>
-          <Text className={styles.eyebrow}>CARE, WITHOUT THE GUESSWORK</Text>
           <Title level={2}>{heading}</Title>
           <Paragraph>{subheading}</Paragraph>
         </div>
