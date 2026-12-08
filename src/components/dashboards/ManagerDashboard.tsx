@@ -65,13 +65,11 @@ const ManagerDashboard = ({ user }: { user: User }) => {
     data: usersData,
     loading: usersLoading,
     error: usersError,
-    refetch: refetchUsers,
   } = useQuery(GET_ALL_USERS);
   const {
     data: overviewData,
     loading: shiftsLoading,
     error: shiftsError,
-    refetch: refetchOverview,
   } = useQuery(GET_MANAGER_OVERVIEW, {
     pollInterval: 30_000,
     skipPollAttempt: () =>
@@ -96,17 +94,13 @@ const ManagerDashboard = ({ user }: { user: User }) => {
   const handleRefresh = useCallback(async () => {
     setIsRefreshing(true);
     try {
-      await Promise.all([
-        refetchUsers(),
-        refetchOverview(),
-        apolloClient.refetchQueries({ include: [GET_SHIFT_LOGS] }),
-      ]);
+      await apolloClient.refetchQueries({ include: 'active' });
     } catch (error) {
       messageApi.error('Failed to refresh data');
     } finally {
       setIsRefreshing(false);
     }
-  }, [refetchUsers, refetchOverview, apolloClient, messageApi]);
+  }, [apolloClient, messageApi]);
 
   useEffect(() => {
     const refreshWhenVisible = () => {
