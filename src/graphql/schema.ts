@@ -25,6 +25,16 @@ export const typeDefs = /* GraphQL */ `
     createdAt: String!
     updatedAt: String!
     user: User!
+    corrections: [ShiftCorrection!]!
+  }
+
+  type ShiftCorrection {
+    id: String!
+    reason: String!
+    previousClockOutTime: String
+    correctedClockOutTime: String!
+    createdAt: String!
+    actor: User!
   }
 
   type LocationPerimeter {
@@ -62,6 +72,7 @@ export const typeDefs = /* GraphQL */ `
     createOrUpdateUser(email: String!, name: String!, role: Role!): User!
     clockIn(latitude: Float!, longitude: Float!, notes: String): Shift!
     clockOut(shiftId: String!, latitude: Float!, longitude: Float!, notes: String): Shift!
+    correctOpenShift(shiftId: String!, clockOutTime: String!, reason: String!): Shift!
     updateLocationPerimeter(
       centerLatitude: Float!
       centerLongitude: Float!

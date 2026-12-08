@@ -146,6 +146,58 @@ export const GET_ALL_SHIFTS = gql`
       user {
         ...UserFields
       }
+      corrections {
+        id
+        reason
+        previousClockOutTime
+        correctedClockOutTime
+        createdAt
+        actor {
+          ...UserFields
+        }
+      }
+    }
+  }
+`;
+
+export const CORRECT_OPEN_SHIFT = gql`
+  ${USER_FRAGMENT}
+  mutation CorrectOpenShift(
+    $shiftId: String!
+    $clockOutTime: String!
+    $reason: String!
+  ) {
+    correctOpenShift(
+      shiftId: $shiftId
+      clockOutTime: $clockOutTime
+      reason: $reason
+    ) {
+      id
+      userId
+      clockInTime
+      clockOutTime
+      clockInLatitude
+      clockInLongitude
+      clockOutLatitude
+      clockOutLongitude
+      duration
+      notes
+      status
+      createdAt
+      updatedAt
+      user {
+        ...UserFields
+      }
+      corrections {
+        id
+        reason
+        previousClockOutTime
+        correctedClockOutTime
+        createdAt
+        actor {
+          ...UserFields
+        }
+      }
     }
   }
 `;

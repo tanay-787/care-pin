@@ -27,6 +27,18 @@ export const resolvers = {
       new Date(shift.updatedAt).toISOString(),
     status: (shift: { clockOutTime: Date | string | null }) =>
       shift.clockOutTime === null ? "CLOCKED_IN" : "CLOCKED_OUT",
+    corrections: (shift: { corrections: unknown[] }) => shift.corrections,
+  },
+
+  ShiftCorrection: {
+    previousClockOutTime: (correction: { previousClockOutTime: Date | string | null }) =>
+      correction.previousClockOutTime
+        ? new Date(correction.previousClockOutTime).toISOString()
+        : null,
+    correctedClockOutTime: (correction: { correctedClockOutTime: Date | string }) =>
+      new Date(correction.correctedClockOutTime).toISOString(),
+    createdAt: (correction: { createdAt: Date | string }) =>
+      new Date(correction.createdAt).toISOString(),
   },
 
   Query: {
@@ -71,7 +83,13 @@ export const resolvers = {
       }
 
       return await prisma.shift.findMany({
-        include: { user: true },
+        include: {
+          user: true,
+          corrections: {
+            include: { actor: true },
+            orderBy: { createdAt: "desc" },
+          },
+        },
         orderBy: { createdAt: "desc" },
       })
     },
@@ -163,9 +181,12 @@ export const resolvers = {
         select: { id: true },
       })
       if (activeShift) {
-        throw new GraphQLError("You already have an active shift.", {
+        throw new GraphQLError(
+          "You already have an active shift. Contact your manager to correct it.",
+          {
           extensions: { code: "CONFLICT" },
-        })
+          },
+        )
       }
 
       try {
@@ -186,9 +207,12 @@ export const resolvers = {
           "code" in error &&
           error.code === "P2002"
         ) {
-          throw new GraphQLError("You already have an active shift.", {
-            extensions: { code: "CONFLICT" },
-          })
+          throw new GraphQLError(
+            "You already have an active shift. Contact your manager to correct it.",
+            {
+              extensions: { code: "CONFLICT" },
+            },
+          )
         }
         throw error
       }
@@ -243,6 +267,95 @@ export const resolvers = {
         return transaction.shift.findUniqueOrThrow({
           where: { id: shiftId },
           include: { user: true },
+        })
+      })
+    },
+
+    correctOpenShift: async (
+      _: unknown,
+      {
+        shiftId,
+        clockOutTime,
+        reason,
+      }: { shiftId: string; clockOutTime: string; reason: string },
+      context: any,
+    ) => {
+      const user = context.currentUser
+      if (!user || user.role !== "MANAGER") {
+        throw new GraphQLError("Manager access required", {
+          extensions: { code: "FORBIDDEN" },
+        })
+      }
+
+      const normalizedReason = reason.trim()
+      if (!normalizedReason || normalizedReason.length > 500) {
+        throw new GraphQLError("A reason of 1 to 500 characters is required.", {
+          extensions: { code: "BAD_USER_INPUT" },
+        })
+      }
+
+      const correctedClockOutTime = new Date(clockOutTime)
+      const now = new Date()
+      if (
+        Number.isNaN(correctedClockOutTime.getTime()) ||
+        correctedClockOutTime > now
+      ) {
+        throw new GraphQLError("Clock-out time must be a valid time in the past.", {
+          extensions: { code: "BAD_USER_INPUT" },
+        })
+      }
+
+      return prisma.$transaction(async (transaction) => {
+        const shift = await transaction.shift.findUnique({
+          where: { id: shiftId },
+        })
+        if (!shift) throw new Error("Shift not found")
+        if (shift.clockOutTime !== null) {
+          throw new GraphQLError("Only an open shift can be corrected.", {
+            extensions: { code: "CONFLICT" },
+          })
+        }
+        if (correctedClockOutTime <= shift.clockInTime) {
+          throw new GraphQLError("Clock-out time must be after clock-in.", {
+            extensions: { code: "BAD_USER_INPUT" },
+          })
+        }
+
+        const result = await transaction.shift.updateMany({
+          where: { id: shiftId, clockOutTime: null },
+          data: {
+            clockOutTime: correctedClockOutTime,
+            duration: Math.floor(
+              (correctedClockOutTime.getTime() - shift.clockInTime.getTime()) /
+                (1000 * 60),
+            ),
+          },
+        })
+        if (result.count !== 1) {
+          throw new GraphQLError("Only an open shift can be corrected.", {
+            extensions: { code: "CONFLICT" },
+          })
+        }
+
+        await transaction.shiftCorrection.create({
+          data: {
+            shiftId,
+            actorUserId: user.id,
+            previousClockOutTime: shift.clockOutTime,
+            correctedClockOutTime,
+            reason: normalizedReason,
+          },
+        })
+
+        return transaction.shift.findUniqueOrThrow({
+          where: { id: shiftId },
+          include: {
+            user: true,
+            corrections: {
+              include: { actor: true },
+              orderBy: { createdAt: "desc" },
+            },
+          },
         })
       })
     },

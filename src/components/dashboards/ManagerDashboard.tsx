@@ -18,6 +18,7 @@ import {
 import {
   GET_ALL_USERS,
   GET_ALL_SHIFTS,
+  CORRECT_OPEN_SHIFT,
   GET_LOCATION_PERIMETER,
   UPDATE_LOCATION_PERIMETER,
 } from '@/lib/graphql-queries';
@@ -30,7 +31,7 @@ import {
   BarChartOutlined,
   MenuUnfoldOutlined,
 } from '@ant-design/icons';
-import type { User } from '@/lib/types';
+import type { Shift, User } from '@/lib/types';
 
 import DashboardNavBar from './NavBar';
 import OverviewTab from '@/components/manager/OverviewTab';
@@ -63,6 +64,25 @@ const ManagerDashboard = ({ user }: { user: User }) => {
   const { data: shiftsData, loading: shiftsLoading, refetch: refetchShifts } = useQuery(GET_ALL_SHIFTS);
   const { data: perimeterData, loading: perimeterLoading } = useQuery(GET_LOCATION_PERIMETER);
   const [updatePerimeter] = useMutation(UPDATE_LOCATION_PERIMETER);
+  const [correctOpenShiftMutation] = useMutation(CORRECT_OPEN_SHIFT, {
+    update(cache, { data }) {
+      const correctedShift = data?.correctOpenShift;
+      if (!correctedShift) return;
+
+      cache.updateQuery<{ getAllShifts: Shift[] }>({
+        query: GET_ALL_SHIFTS,
+      }, (existing) =>
+        existing
+          ? {
+              ...existing,
+              getAllShifts: existing.getAllShifts.map((shift) =>
+                shift.id === correctedShift.id ? correctedShift : shift,
+              ),
+            }
+          : existing,
+      );
+    },
+  });
 
   const allUsers = usersData?.getAllUsers || [];
   const allShifts = shiftsData?.getAllShifts || [];
@@ -138,6 +158,16 @@ const ManagerDashboard = ({ user }: { user: User }) => {
   const handleViewWorkerLogs = (workerId: string) => {
     setSelectedWorker(workerId);
     setActiveTab('analytics');
+  };
+
+  const handleCorrectOpenShift = async (
+    shiftId: string,
+    clockOutTime: string,
+    reason: string,
+  ) => {
+    await correctOpenShiftMutation({
+      variables: { shiftId, clockOutTime, reason },
+    });
   };
 
   const handleUpdatePerimeter = async () => {
@@ -281,6 +311,7 @@ const ManagerDashboard = ({ user }: { user: User }) => {
             workers={workers}
             selectedWorker={selectedWorker}
             onSelectWorker={setSelectedWorker}
+            onCorrectOpenShift={handleCorrectOpenShift}
           />
         );
       case 'settings':

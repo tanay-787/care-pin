@@ -20,6 +20,7 @@ model User {
   autoGeoAlerts Boolean @default(false)
   isInPerimeter Boolean @default(false)
   shifts    Shift[]
+  shiftCorrections ShiftCorrection[] @relation("ShiftCorrectionActor")
   locationPerimetersUpdated LocationPerimeter[] @relation("UpdatedBy")
   pushSubscriptions       PushSubscription[]
   @@map("users")
@@ -41,8 +42,25 @@ model Shift {
   
   // Relations
   user               User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  corrections        ShiftCorrection[]
   
   @@map("shifts")
+}
+
+model ShiftCorrection {
+  id                     String   @id @default(cuid())
+  shiftId                String   @unique
+  actorUserId            String
+  previousClockOutTime   DateTime?
+  correctedClockOutTime  DateTime
+  reason                 String
+  createdAt              DateTime @default(now())
+
+  shift  Shift @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+  actor  User  @relation("ShiftCorrectionActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([actorUserId])
+  @@map("shift_corrections")
 }
 
 model LocationPerimeter {

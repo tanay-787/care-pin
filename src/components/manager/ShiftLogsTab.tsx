@@ -1,7 +1,21 @@
 "use client";
 
-import { FC } from "react";
-import { Card, Table, Typography, Tag, Select, Space, Grid } from "antd";
+import { FC, useState } from "react";
+import {
+  Button,
+  Card,
+  DatePicker,
+  Form,
+  Grid,
+  Input,
+  Modal,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Typography,
+  message,
+} from "antd";
 import type { Shift, User } from "@/lib/types";
 
 const { Text } = Typography;
@@ -12,47 +26,247 @@ interface ShiftLogsTabProps {
   workers: User[];
   selectedWorker: string | null;
   onSelectWorker: (id: string | null) => void;
+  onCorrectOpenShift: (
+    shiftId: string,
+    clockOutTime: string,
+    reason: string,
+  ) => Promise<void>;
 }
 
-const ShiftLogsTab: FC<ShiftLogsTabProps> = ({ shifts, workers, selectedWorker, onSelectWorker }) => {
+interface CorrectionFormValues {
+  clockOutTime: {
+    valueOf: () => number;
+    toISOString: () => string;
+  };
+  reason: string;
+}
+
+const ShiftLogsTab: FC<ShiftLogsTabProps> = ({
+  shifts,
+  workers,
+  selectedWorker,
+  onSelectWorker,
+  onCorrectOpenShift,
+}) => {
   const screens = useBreakpoint();
   const isMobile = !screens.md;
+  const [correctingShift, setCorrectingShift] = useState<Shift | null>(null);
+  const [isSubmittingCorrection, setIsSubmittingCorrection] = useState(false);
+  const [form] = Form.useForm<CorrectionFormValues>();
+  const [messageApi, contextHolder] = message.useMessage();
+
+  const openCorrection = (shift: Shift) => {
+    form.resetFields();
+    setCorrectingShift(shift);
+  };
+
+  const submitCorrection = async (values: CorrectionFormValues) => {
+    if (!correctingShift || !values.clockOutTime) return;
+
+    const clockOutMilliseconds = values.clockOutTime.valueOf();
+    if (clockOutMilliseconds <= Date.parse(correctingShift.clockInTime)) {
+      messageApi.error("Clock-out time must be after clock-in.");
+      return;
+    }
+    if (clockOutMilliseconds > Date.now()) {
+      messageApi.error("Clock-out time cannot be in the future.");
+      return;
+    }
+
+    setIsSubmittingCorrection(true);
+    try {
+      await onCorrectOpenShift(
+        correctingShift.id,
+        values.clockOutTime.toISOString(),
+        values.reason.trim(),
+      );
+      messageApi.success("Shift corrected and closed.");
+      setCorrectingShift(null);
+    } catch (error) {
+      messageApi.error(
+        error instanceof Error ? error.message : "Unable to correct this shift.",
+      );
+    } finally {
+      setIsSubmittingCorrection(false);
+    }
+  };
 
   return (
-    <Card 
-      title="All Shift Logs" 
+    <>
+      {contextHolder}
+      <Card
+      title="All Shift Logs"
       size={isMobile ? "small" : "medium"}
       styles={{ body: { padding: isMobile ? 0 : "24px" } }}
-    >
-      <Space style={{ marginBottom: 16, padding: isMobile ? "12px 12px 0" : 0 }}>
-        <Select
-          placeholder="Filter by worker"
-          style={{ width: isMobile ? "100%" : 200 }}
-          allowClear
-          value={selectedWorker}
-          onChange={onSelectWorker}
-        >
-          {workers.map((w) => (
-            <Select.Option key={w.id} value={w.id}>{w.name}</Select.Option>
-          ))}
-        </Select>
-      </Space>
+      >
+        <Space style={{ marginBottom: 16, padding: isMobile ? "12px 12px 0" : 0 }}>
+          <Select
+            placeholder="Filter by worker"
+            style={{ width: isMobile ? "100%" : 200 }}
+            allowClear
+            value={selectedWorker}
+            onChange={onSelectWorker}
+          >
+            {workers.map((worker) => (
+              <Select.Option key={worker.id} value={worker.id}>
+                {worker.name}
+              </Select.Option>
+            ))}
+          </Select>
+        </Space>
 
-      <Table
-        dataSource={shifts.filter((s) => (selectedWorker ? s.user.id === selectedWorker : true))}
-        rowKey="id"
-        scroll={{ x: "max-content" }}
-        pagination={{ pageSize: 4, size: isMobile ? "small" : "medium" }}
-        size={isMobile ? "small" : "middle"}
-        columns={[
-          { title: "Worker", dataIndex: "workerName", render: (name: string) => <Text strong>{name}</Text> },
-          { title: "Clock In", dataIndex: "clockInTimeFormatted" },
-          { title: "Clock Out", dataIndex: "clockOutTimeFormatted", render: (time: string) => time === "Still clocked in" ? <Tag color="green">Still Working</Tag> : time },
-          { title: "Duration", dataIndex: "durationFormatted" },
-          { title: "Status", dataIndex: "status", render: (s: string) => <Tag color={s === "CLOCKED_IN" ? "green" : "default"}>{s}</Tag> },
-        ]}
-      />
-    </Card>
+        <Table
+          dataSource={shifts.filter((shift) =>
+            selectedWorker ? shift.user.id === selectedWorker : true,
+          )}
+          rowKey="id"
+          scroll={{ x: "max-content" }}
+          pagination={{ pageSize: 4, size: isMobile ? "small" : "medium" }}
+          size={isMobile ? "small" : "middle"}
+          expandable={{
+            rowExpandable: (shift) => Boolean(shift.corrections?.length),
+            expandedRowRender: (shift) => (
+              <div style={{ display: "grid", gap: 12 }}>
+                {shift.corrections?.map((correction) => (
+                  <div key={correction.id}>
+                    <Text strong>
+                      Clock-out corrected by{" "}
+                      {correction.actor.name || correction.actor.email}
+                    </Text>
+                    <div>
+                      Recorded at {new Date(correction.createdAt).toLocaleString()}
+                    </div>
+                    <div>
+                      Previous clock-out:{" "}
+                      {correction.previousClockOutTime
+                        ? new Date(
+                            correction.previousClockOutTime,
+                          ).toLocaleString()
+                        : "Not recorded (shift was open)"}
+                    </div>
+                    <div>
+                      Corrected clock-out:{" "}
+                      {new Date(correction.correctedClockOutTime).toLocaleString()}
+                    </div>
+                    <div>Reason: {correction.reason}</div>
+                  </div>
+                ))}
+              </div>
+            ),
+          }}
+          columns={[
+            {
+              title: "Worker",
+              dataIndex: "workerName",
+              render: (name: string) => <Text strong>{name}</Text>,
+            },
+            { title: "Clock In", dataIndex: "clockInTimeFormatted" },
+            {
+              title: "Clock Out",
+              dataIndex: "clockOutTimeFormatted",
+              render: (time: string) =>
+                time === "Still clocked in" ? (
+                  <Tag color="green">Still Working</Tag>
+                ) : (
+                  time
+                ),
+            },
+            { title: "Duration", dataIndex: "durationFormatted" },
+            {
+              title: "Status",
+              dataIndex: "status",
+              render: (status: string) => (
+                <Tag color={status === "CLOCKED_IN" ? "green" : "default"}>
+                  {status}
+                </Tag>
+              ),
+            },
+            {
+              title: "Actions",
+              key: "actions",
+              render: (_: unknown, shift: Shift) =>
+                shift.clockOutTime === null ? (
+                  <Button type="link" onClick={() => openCorrection(shift)}>
+                    Correct clock-out
+                  </Button>
+                ) : null,
+            },
+          ]}
+        />
+      </Card>
+
+      <Modal
+        title="Correct an open shift"
+        open={correctingShift !== null}
+        okText="Correct and close shift"
+        confirmLoading={isSubmittingCorrection}
+        onOk={() => form.submit()}
+        onCancel={() => {
+          if (!isSubmittingCorrection) setCorrectingShift(null);
+        }}
+        closable={!isSubmittingCorrection}
+        mask={{ closable: !isSubmittingCorrection }}
+        keyboard={!isSubmittingCorrection}
+        destroyOnHidden
+      >
+        {correctingShift && (
+          <>
+            <p>
+              Enter the actual clock-out time. Times use your local timezone.
+            </p>
+            <p>
+              <Text strong>{correctingShift.user.name || "Worker"}</Text>
+              {" · Clocked in "}
+              {new Date(correctingShift.clockInTime).toLocaleString()}
+            </p>
+            <Form
+              form={form}
+              layout="vertical"
+              preserve={false}
+              onFinish={submitCorrection}
+            >
+              <Form.Item
+                name="clockOutTime"
+                label="Actual clock-out time"
+                rules={[
+                  {
+                    required: true,
+                    message: "Select the actual clock-out time.",
+                  },
+                ]}
+              >
+                <DatePicker
+                  showTime
+                  format="YYYY-MM-DD HH:mm"
+                  style={{ width: "100%" }}
+                  disabledDate={(date) => {
+                    const clockIn = Date.parse(correctingShift.clockInTime);
+                    return (
+                      date.endOf("day").valueOf() < clockIn ||
+                      date.startOf("day").valueOf() > Date.now()
+                    );
+                  }}
+                />
+              </Form.Item>
+              <Form.Item
+                name="reason"
+                label="Correction reason"
+                rules={[
+                  {
+                    required: true,
+                    whitespace: true,
+                    max: 500,
+                    message: "Enter a reason (up to 500 characters).",
+                  },
+                ]}
+              >
+                <Input.TextArea rows={4} maxLength={500} showCount />
+              </Form.Item>
+            </Form>
+          </>
+        )}
+      </Modal>
+    </>
   );
 };
 

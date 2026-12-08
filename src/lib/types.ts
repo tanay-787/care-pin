@@ -24,6 +24,16 @@ export interface Shift {
   createdAt: string;
   updatedAt: string;
   user: User;
+  corrections?: ShiftCorrection[];
+}
+
+export interface ShiftCorrection {
+  id: string;
+  reason: string;
+  previousClockOutTime: string | null;
+  correctedClockOutTime: string;
+  createdAt: string;
+  actor: User;
 }
 
 export interface LocationPerimeter {
