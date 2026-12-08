@@ -45,6 +45,7 @@ export interface LocationPerimeter {
   centerLongitude: number;
   radiusKm: number;
   address: string;
+  timeZone: string;
   isActive: boolean;
   updatedAt: string;
   updatedBy?: User | null;

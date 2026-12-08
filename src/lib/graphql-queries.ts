@@ -141,7 +141,7 @@ export const GET_MY_SHIFT_SUMMARY = gql`
       totalShiftCount
       completedShiftCount
       totalCompletedDurationMinutes
-      thisWeekDurationMinutes
+      lastSevenDaysDurationMinutes
     }
   }
 `;
@@ -167,7 +167,7 @@ export const GET_MY_SHIFT_LOGS = gql`
 
 export const GET_MANAGER_OVERVIEW = gql`
   ${USER_FRAGMENT}
-  query GetManagerOverview($startTime: String!, $endTime: String!) {
+  query GetManagerOverview {
     serverTime
     getActiveShifts {
       id
@@ -190,7 +190,7 @@ export const GET_MANAGER_OVERVIEW = gql`
         ...UserFields
       }
     }
-    getShiftSummary(startTime: $startTime, endTime: $endTime) {
+    getShiftSummary {
       shiftCount
       totalCompletedDurationMinutes
     }
@@ -292,6 +292,7 @@ export const GET_LOCATION_PERIMETER = gql`
       centerLongitude
       radiusKm
       address
+      timeZone
       isActive
       updatedAt
       updatedBy {
@@ -309,6 +310,7 @@ export const UPDATE_LOCATION_PERIMETER = gql`
     $centerLongitude: Float!
     $radiusKm: Float!
     $address: String!
+    $timeZone: String!
     $isActive: Boolean!
   ) {
     updateLocationPerimeter(
@@ -316,6 +318,7 @@ export const UPDATE_LOCATION_PERIMETER = gql`
       centerLongitude: $centerLongitude
       radiusKm: $radiusKm
       address: $address
+      timeZone: $timeZone
       isActive: $isActive
     ) {
       id
@@ -323,6 +326,7 @@ export const UPDATE_LOCATION_PERIMETER = gql`
       centerLongitude
       radiusKm
       address
+      timeZone
       isActive
       updatedAt
       updatedBy {

@@ -55,7 +55,7 @@ export const typeDefs = /* GraphQL */ `
     totalShiftCount: Int!
     completedShiftCount: Int!
     totalCompletedDurationMinutes: Int!
-    thisWeekDurationMinutes: Int!
+    lastSevenDaysDurationMinutes: Int!
   }
 
   type LocationPerimeter {
@@ -64,6 +64,7 @@ export const typeDefs = /* GraphQL */ `
     centerLongitude: Float!
     radiusKm: Float!
     address: String!
+    timeZone: String!
     isActive: Boolean!
     updatedAt: String!
     updatedBy: User
@@ -87,7 +88,7 @@ export const typeDefs = /* GraphQL */ `
     getMyShiftSummary: WorkerShiftSummary!
     getMyShiftLogs(page: Int!, pageSize: Int!): ShiftLogPage!
     getActiveShifts: [Shift!]!
-    getShiftSummary(startTime: String!, endTime: String!): ShiftSummary!
+    getShiftSummary: ShiftSummary!
     getShiftLogs(page: Int!, pageSize: Int!, userId: String): ShiftLogPage!
     getLocationPerimeter: LocationPerimeter
   }
@@ -104,6 +105,7 @@ export const typeDefs = /* GraphQL */ `
       centerLongitude: Float!
       radiusKm: Float! = 0.7
       address: String!
+      timeZone: String!
       isActive: Boolean!
     ): LocationPerimeter!
     subscribePush(endpoint: String!, p256dh: String!, auth: String!): Boolean!

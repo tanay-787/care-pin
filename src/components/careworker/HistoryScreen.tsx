@@ -28,7 +28,7 @@ interface WorkerShiftSummary {
   totalShiftCount: number
   completedShiftCount: number
   totalCompletedDurationMinutes: number
-  thisWeekDurationMinutes: number
+  lastSevenDaysDurationMinutes: number
 }
 
 interface WorkerShiftLogPage {
@@ -123,7 +123,7 @@ export default function HistoryScreen() {
         ? "…"
         : "—",
     thisWeekHours: availableSummary
-      ? (availableSummary.thisWeekDurationMinutes / 60).toFixed(1)
+      ? (availableSummary.lastSevenDaysDurationMinutes / 60).toFixed(1)
       : summaryLoading
         ? "…"
         : "—",
@@ -184,7 +184,7 @@ export default function HistoryScreen() {
       suffix: "hrs",
     },
     {
-      label: "This week",
+      label: "Last 7 days",
       value: workerStats.thisWeekHours,
       icon: <CalendarOutline />,
       suffix: "hrs",

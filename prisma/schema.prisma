@@ -76,6 +76,7 @@ model LocationPerimeter {
   centerLongitude Float
   radiusKm        Float // Remove default value
   address         String
+  timeZone        String   @default("Asia/Kolkata")
   isActive        Boolean // Remove default value
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt // Change to non-nullable DateTime and keep @updatedAt

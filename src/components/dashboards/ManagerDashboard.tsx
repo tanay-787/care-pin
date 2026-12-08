@@ -9,7 +9,6 @@ import {
   Drawer,
   theme,
   Form,
-  DatePicker,
   Spin,
   message,
   Grid,
@@ -47,17 +46,6 @@ const { Header, Content, Footer, Sider } = Layout;
 const { useBreakpoint } = Grid;
 const managerSections = ['overview', 'staff', 'analytics', 'settings'] as const;
 
-const getLocalDayRange = () => {
-  const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-
-  return {
-    startTime: start.toISOString(),
-    endTime: end.toISOString(),
-  };
-};
-
 const ManagerDashboard = ({ user }: { user: User }) => {
   const screens = useBreakpoint();
   const isMobile = !screens.md;
@@ -67,7 +55,6 @@ const ManagerDashboard = ({ user }: { user: User }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedWorker, setSelectedWorker] = useState<string | null>(null);
   const [form] = useForm();
-  const [todayRange, setTodayRange] = useState(getLocalDayRange);
   const apolloClient = useApolloClient();
   const { token } = theme.useToken();
   const { colorBgContainer, borderRadiusLG } = token;
@@ -86,7 +73,6 @@ const ManagerDashboard = ({ user }: { user: User }) => {
     error: shiftsError,
     refetch: refetchOverview,
   } = useQuery(GET_MANAGER_OVERVIEW, {
-    variables: todayRange,
     pollInterval: 30_000,
     skipPollAttempt: () =>
       typeof document !== 'undefined' &&
@@ -109,12 +95,10 @@ const ManagerDashboard = ({ user }: { user: User }) => {
   // Function to handle data refreshing
   const handleRefresh = useCallback(async () => {
     setIsRefreshing(true);
-    const currentRange = getLocalDayRange();
-    setTodayRange(currentRange);
     try {
       await Promise.all([
         refetchUsers(),
-        refetchOverview(currentRange),
+        refetchOverview(),
         apolloClient.refetchQueries({ include: [GET_SHIFT_LOGS] }),
       ]);
     } catch (error) {
@@ -123,21 +107,6 @@ const ManagerDashboard = ({ user }: { user: User }) => {
       setIsRefreshing(false);
     }
   }, [refetchUsers, refetchOverview, apolloClient, messageApi]);
-
-  useEffect(() => {
-    const now = new Date();
-    const nextMidnight = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate() + 1,
-    );
-    const timeout = window.setTimeout(
-      () => setTodayRange(getLocalDayRange()),
-      Math.max(nextMidnight.getTime() - now.getTime() + 1000, 1),
-    );
-
-    return () => window.clearTimeout(timeout);
-  }, [todayRange.startTime]);
 
   useEffect(() => {
     const refreshWhenVisible = () => {
@@ -220,6 +189,7 @@ const ManagerDashboard = ({ user }: { user: User }) => {
           address: formValues.centerAddress,
           centerLatitude: formValues.centerLat,
           centerLongitude: formValues.centerLng,
+          timeZone: formValues.timeZone,
           isActive: true,
         },
         refetchQueries: [{ query: GET_LOCATION_PERIMETER }],

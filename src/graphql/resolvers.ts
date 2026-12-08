@@ -1,6 +1,11 @@
 import prisma from "@/lib/prisma"
 import webpush from "web-push";
 import { GraphQLError } from "graphql"
+import {
+  DEFAULT_WORKPLACE_TIME_ZONE,
+  getWorkplaceDayRange,
+  isValidTimeZone,
+} from "@/lib/workplace-time"
 
 // helper: Haversine distance (km)
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number) {
@@ -150,13 +155,13 @@ export const resolvers = {
       const currentUser = context.currentUser
       if (!currentUser) throw new Error("Authentication required")
 
-      const weekStart = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+      const lastSevenDaysStart = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
       const [summary] = await prisma.$queryRaw<
         {
           totalShiftCount: number
           completedShiftCount: number
           totalCompletedDurationMinutes: number
-          thisWeekDurationMinutes: number
+          lastSevenDaysDurationMinutes: number
         }[]
       >`
         SELECT
@@ -171,10 +176,10 @@ export const resolvers = {
             SUM(FLOOR(EXTRACT(EPOCH FROM ("clockOutTime" - "clockInTime")) / 60))
               FILTER (
                 WHERE "clockOutTime" IS NOT NULL
-                  AND "clockInTime" >= ${weekStart}
+                AND "clockInTime" >= ${lastSevenDaysStart}
               ),
             0
-          )::int AS "thisWeekDurationMinutes"
+          )::int AS "lastSevenDaysDurationMinutes"
         FROM "public"."shifts"
         WHERE "userId" = ${currentUser.id}
       `
@@ -218,29 +223,19 @@ export const resolvers = {
       })
     },
 
-    getShiftSummary: async (
-      _: unknown,
-      { startTime, endTime }: { startTime: string; endTime: string },
-      context: any,
-    ) => {
+    getShiftSummary: async (_: unknown, __: unknown, context: any) => {
       const currentUser = context.currentUser
       if (!currentUser || currentUser.role !== "MANAGER") {
         throw new Error("Manager access required")
       }
 
-      const start = new Date(startTime)
-      const end = new Date(endTime)
-      const rangeMs = end.getTime() - start.getTime()
-      if (
-        !Number.isFinite(start.getTime()) ||
-        !Number.isFinite(end.getTime()) ||
-        rangeMs <= 0 ||
-        rangeMs > 26 * 60 * 60 * 1000
-      ) {
-        throw new GraphQLError("A valid time range of at most 26 hours is required.", {
-          extensions: { code: "BAD_USER_INPUT" },
-        })
-      }
+      const workplace = await prisma.locationPerimeter.findFirst({
+        orderBy: { updatedAt: "desc" },
+        select: { timeZone: true },
+      })
+      const { start, end } = getWorkplaceDayRange(
+        workplace?.timeZone ?? DEFAULT_WORKPLACE_TIME_ZONE,
+      )
 
       const [summary] = await prisma.$queryRaw<
         { shiftCount: number; totalCompletedDurationMinutes: number }[]
@@ -583,12 +578,14 @@ export const resolvers = {
         centerLongitude,
         radiusKm = 0.7,
         address,
+        timeZone,
         isActive,
       }: {
         centerLatitude: number
         centerLongitude: number
         radiusKm: number
         address: string
+        timeZone: string
         isActive: boolean
       },
       context: any,
@@ -596,6 +593,13 @@ export const resolvers = {
       const user = context.currentUser
       if (!user || user.role !== "MANAGER") {
         throw new Error("Manager access required")
+      }
+      const normalizedTimeZone = timeZone.trim()
+      if (!isValidTimeZone(normalizedTimeZone)) {
+        throw new GraphQLError(
+          "Enter a valid IANA timezone, such as Asia/Kolkata.",
+          { extensions: { code: "BAD_USER_INPUT" } },
+        )
       }
 
       return await prisma.$transaction(async (transaction) => {
@@ -610,6 +614,7 @@ export const resolvers = {
             centerLongitude,
             radiusKm,
             address,
+            timeZone: normalizedTimeZone,
             isActive,
             updatedById: user.id,
           },

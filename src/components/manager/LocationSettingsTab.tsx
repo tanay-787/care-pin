@@ -4,6 +4,7 @@ import { FC } from "react";
 import { Card, Row, Col, Form, Input, InputNumber, Button, Space, Tag, Typography, Grid } from "antd";
 
 import dynamic from "next/dynamic";
+import { DEFAULT_WORKPLACE_TIME_ZONE } from "@/lib/workplace-time";
 
 const { Text } = Typography;
 const { useBreakpoint } = Grid;
@@ -26,7 +27,18 @@ const LocationSettingsTab: FC<LocationSettingsTabProps> = ({ perimeterSettings, 
       styles={{ body: { padding: isMobile ? "12px" : "24px" } }}
     >
       {perimeterSettings ? (
-        <Form form={form} layout="vertical" initialValues={perimeterSettings} onFinish={onUpdatePerimeter}>
+        <Form
+          form={form}
+          layout="vertical"
+          initialValues={{
+            centerLat: perimeterSettings.centerLatitude,
+            centerLng: perimeterSettings.centerLongitude,
+            radius: perimeterSettings.radiusKm,
+            centerAddress: perimeterSettings.address,
+            timeZone: perimeterSettings.timeZone || DEFAULT_WORKPLACE_TIME_ZONE,
+          }}
+          onFinish={onUpdatePerimeter}
+        >
           <Row gutter={[isMobile ? 12 : 24, isMobile ? 12 : 24]}>
             <Col xs={24} md={12}>
               <div style={{ height: isMobile ? "250px" : "400px", width: "100%", borderRadius: "8px", overflow: "hidden", marginBottom: isMobile ? "12px" : "0" }}>
@@ -65,6 +77,13 @@ const LocationSettingsTab: FC<LocationSettingsTabProps> = ({ perimeterSettings, 
                   <Text><strong>Updated By:</strong> {perimeterSettings.updatedBy.name}</Text>
                   <Text><strong>Radius:</strong> {perimeterSettings.radiusKm} km</Text>
                   <Text><strong>Center:</strong> {perimeterSettings.address}</Text>
+                  <Form.Item
+                    name="timeZone"
+                    label="Workplace time zone"
+                    rules={[{ required: true, message: "Enter an IANA timezone." }]}
+                  >
+                    <Input placeholder="Asia/Kolkata" />
+                  </Form.Item>
                   <Text type="secondary" style={{ fontSize: isMobile ? '12px' : '14px' }}>Workers can only clock in/out within this perimeter</Text>
                 </Space>
               </Card>
@@ -76,7 +95,12 @@ const LocationSettingsTab: FC<LocationSettingsTabProps> = ({ perimeterSettings, 
         <Form
           form={form}
           layout="vertical"
-          initialValues={{ centerLat: 19.076, centerLng: 72.8777, radius: 0.7 }}
+          initialValues={{
+            centerLat: 19.076,
+            centerLng: 72.8777,
+            radius: 0.7,
+            timeZone: DEFAULT_WORKPLACE_TIME_ZONE,
+          }}
           onFinish={onUpdatePerimeter}
         >
           <Row gutter={[isMobile ? 12 : 24, isMobile ? 12 : 24]}>
@@ -96,6 +120,13 @@ const LocationSettingsTab: FC<LocationSettingsTabProps> = ({ perimeterSettings, 
               <Card size="small" title="New Perimeter">
                 <Space direction="vertical" style={{ width: "100%" }}>
                   <Text type="secondary">Drag the marker to set location</Text>
+                  <Form.Item
+                    name="timeZone"
+                    label="Workplace time zone"
+                    rules={[{ required: true, message: "Enter an IANA timezone." }]}
+                  >
+                    <Input placeholder="Asia/Kolkata" />
+                  </Form.Item>
                   <Form.Item name="radius" label="Radius (km)"><InputNumber min={0.1} max={20} step={0.1} style={{ width: '100%' }} /></Form.Item>
                   <Form.Item name="centerAddress" label="Center Address"><Input readOnly /></Form.Item>
                   <Form.Item name="centerLat" hidden><Input type="hidden" /></Form.Item>
