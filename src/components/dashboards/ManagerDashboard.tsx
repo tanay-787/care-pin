@@ -101,7 +101,7 @@ const ManagerDashboard = ({ user }: { user: User }) => {
 
   const allUsers = usersData?.getAllUsers || [];
   const activeShifts = overviewData?.getActiveShifts || [];
-  const todayShifts = overviewData?.getShiftsInRange || [];
+  const todayShiftSummary = overviewData?.getShiftSummary;
   const perimeterSettings = perimeterData?.getLocationPerimeter;
 
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -186,13 +186,11 @@ const ManagerDashboard = ({ user }: { user: User }) => {
   );
   const totalWorkers = workers.length;
 
+  const todayShiftCount = todayShiftSummary?.shiftCount ?? 0;
   const avgHoursPerDay =
-    todayShifts.reduce((acc: number, shift: any) => {
-      if (shift.duration !== null) {
-        return acc + shift.duration / 60;
-      }
-      return acc;
-    }, 0) / Math.max(todayShifts.length, 1);
+    (todayShiftSummary?.totalCompletedDurationMinutes ?? 0) /
+    60 /
+    Math.max(todayShiftCount, 1);
 
   const handleViewWorkerLogs = (workerId: string) => {
     setSelectedWorker(workerId);
@@ -320,7 +318,7 @@ const ManagerDashboard = ({ user }: { user: User }) => {
           <OverviewTab
             currentlyWorking={currentlyWorking}
             workers={totalWorkers}
-            todayShifts={todayShifts}
+            todayShiftCount={todayShiftCount}
             avgHoursPerDay={avgHoursPerDay}
             activeShifts={activeShifts}
             onViewWorkerLogs={handleViewWorkerLogs}
@@ -352,7 +350,7 @@ const ManagerDashboard = ({ user }: { user: User }) => {
           <OverviewTab
             currentlyWorking={currentlyWorking}
             workers={totalWorkers}
-            todayShifts={todayShifts}
+            todayShiftCount={todayShiftCount}
             avgHoursPerDay={avgHoursPerDay}
             activeShifts={activeShifts}
             onViewWorkerLogs={handleViewWorkerLogs}

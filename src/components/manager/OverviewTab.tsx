@@ -28,7 +28,7 @@ interface OverviewTabProps {
   currentlyWorking: User[];
   activeShifts: Shift[];
   avgHoursPerDay: number;
-  todayShifts: Shift[];
+  todayShiftCount: number;
   onViewWorkerLogs: (workerId: string) => void;
   formatDuration: (
     startTime: string | number,
@@ -41,7 +41,7 @@ const OverviewTab: FC<OverviewTabProps> = ({
   currentlyWorking,
   activeShifts,
   avgHoursPerDay,
-  todayShifts,
+  todayShiftCount,
   onViewWorkerLogs,
   formatDuration,
 }) => {
@@ -83,7 +83,7 @@ const OverviewTab: FC<OverviewTabProps> = ({
           <Card size="small" styles={{ body: { padding: isMobile ? '8px' : '12px' } }}>
             <Statistic
               title={<span style={{ fontSize: isMobile ? '12px' : '14px' }}>Today&apos;s Clock-ins</span>}
-              value={todayShifts.length}
+              value={todayShiftCount}
               prefix={<ClockCircleOutlined style={{ fontSize: isMobile ? '14px' : '16px' }} />}
               valueStyle={{ color: '#722ed1', fontSize: isMobile ? '18px' : '24px' }}
             />

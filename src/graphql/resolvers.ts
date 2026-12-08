@@ -147,7 +147,7 @@ export const resolvers = {
       })
     },
 
-    getShiftsInRange: async (
+    getShiftSummary: async (
       _: unknown,
       { startTime, endTime }: { startTime: string; endTime: string },
       context: any,
@@ -171,11 +171,22 @@ export const resolvers = {
         })
       }
 
-      return await prisma.shift.findMany({
-        where: { clockInTime: { gte: start, lt: end } },
-        select: { id: true, clockInTime: true, clockOutTime: true },
-        orderBy: [{ clockInTime: "desc" }, { id: "desc" }],
-      })
+      const [summary] = await prisma.$queryRaw<
+        { shiftCount: number; totalCompletedDurationMinutes: number }[]
+      >`
+        SELECT
+          COUNT(*)::int AS "shiftCount",
+          COALESCE(
+            SUM(FLOOR(EXTRACT(EPOCH FROM ("clockOutTime" - "clockInTime")) / 60))
+              FILTER (WHERE "clockOutTime" IS NOT NULL),
+            0
+          )::int AS "totalCompletedDurationMinutes"
+        FROM "public"."shifts"
+        WHERE "clockInTime" >= ${start}
+          AND "clockInTime" < ${end}
+      `
+
+      return summary
     },
 
     getShiftLogs: async (
@@ -223,24 +234,6 @@ export const resolvers = {
       ])
 
       return { items, totalCount }
-    },
-
-    getAllShifts: async (_: unknown, __: unknown, context: any) => {
-      const currentUser = context.currentUser
-      if (!currentUser || currentUser.role !== "MANAGER") {
-        throw new Error("Manager access required")
-      }
-
-      return await prisma.shift.findMany({
-        include: {
-          user: true,
-          corrections: {
-            include: { actor: true },
-            orderBy: { createdAt: "desc" },
-          },
-        },
-        orderBy: { createdAt: "desc" },
-      })
     },
 
     getLocationPerimeter: async () => {

@@ -160,10 +160,9 @@ export const GET_MANAGER_OVERVIEW = gql`
         ...UserFields
       }
     }
-    getShiftsInRange(startTime: $startTime, endTime: $endTime) {
-      id
-      clockInTime
-      duration
+    getShiftSummary(startTime: $startTime, endTime: $endTime) {
+      shiftCount
+      totalCompletedDurationMinutes
     }
   }
 `;
