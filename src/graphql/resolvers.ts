@@ -15,6 +15,45 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number) {
   return R * c;
 }
 
+function assertClockActionLocation(
+  latitude: number,
+  longitude: number,
+  perimeter: {
+    centerLatitude: number;
+    centerLongitude: number;
+    radiusKm: number;
+    address: string;
+  } | null,
+) {
+  if (
+    !Number.isFinite(latitude) ||
+    latitude < -90 ||
+    latitude > 90 ||
+    !Number.isFinite(longitude) ||
+    longitude < -180 ||
+    longitude > 180
+  ) {
+    throw new GraphQLError("A valid location is required to clock in or out.", {
+      extensions: { code: "BAD_USER_INPUT" },
+    })
+  }
+
+  if (!perimeter) return
+
+  const distance = haversineKm(
+    latitude,
+    longitude,
+    perimeter.centerLatitude,
+    perimeter.centerLongitude,
+  )
+  if (distance > perimeter.radiusKm) {
+    throw new GraphQLError(
+      `You must be within ${perimeter.radiusKm} km of ${perimeter.address} to clock in or out.`,
+      { extensions: { code: "LOCATION_OUTSIDE_PERIMETER" } },
+    )
+  }
+}
+
 export const resolvers = {
   Shift: {
     clockInTime: (shift: { clockInTime: Date | string }) =>
@@ -189,6 +228,17 @@ export const resolvers = {
         )
       }
 
+      const perimeter = await prisma.locationPerimeter.findFirst({
+        where: { isActive: true },
+        select: {
+          centerLatitude: true,
+          centerLongitude: true,
+          radiusKm: true,
+          address: true,
+        },
+      })
+      assertClockActionLocation(latitude, longitude, perimeter)
+
       try {
         return await prisma.shift.create({
           data: {
@@ -242,6 +292,17 @@ export const resolvers = {
             extensions: { code: "CONFLICT" },
           })
         }
+
+        const perimeter = await transaction.locationPerimeter.findFirst({
+          where: { isActive: true },
+          select: {
+            centerLatitude: true,
+            centerLongitude: true,
+            radiusKm: true,
+            address: true,
+          },
+        })
+        assertClockActionLocation(latitude, longitude, perimeter)
 
         const clockOutTime = new Date()
         const duration = Math.floor(
@@ -382,22 +443,23 @@ export const resolvers = {
         throw new Error("Manager access required")
       }
 
-      // Deactivate existing perimeters
-      await prisma.locationPerimeter.updateMany({
-        where: { isActive: true },
-        data: { isActive: false },
-      })
+      return await prisma.$transaction(async (transaction) => {
+        await transaction.locationPerimeter.updateMany({
+          where: { isActive: true },
+          data: { isActive: false },
+        })
 
-      return await prisma.locationPerimeter.create({
-        data: {
-          centerLatitude,
-          centerLongitude,
-          radiusKm,
-          address,
-          isActive,
-          updatedById: user.id,
-        },
-        include: { updatedBy: true },
+        return transaction.locationPerimeter.create({
+          data: {
+            centerLatitude,
+            centerLongitude,
+            radiusKm,
+            address,
+            isActive,
+            updatedById: user.id,
+          },
+          include: { updatedBy: true },
+        })
       })
     },
     subscribePush: async (_: any, { endpoint, p256dh, auth }: any, context: any) => {
