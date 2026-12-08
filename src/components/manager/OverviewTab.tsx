@@ -19,7 +19,6 @@ import {
   HistoryOutlined,
 } from '@ant-design/icons';
 import type { User, Shift } from '@/lib/types';
-import { isShiftActive } from '@/lib/shift-state';
 
 const { Text } = Typography;
 const { useBreakpoint } = Grid;
@@ -27,7 +26,7 @@ const { useBreakpoint } = Grid;
 interface OverviewTabProps {
   workers: number;
   currentlyWorking: User[];
-  allShifts: Shift[];
+  activeShifts: Shift[];
   avgHoursPerDay: number;
   todayShifts: Shift[];
   onViewWorkerLogs: (workerId: string) => void;
@@ -40,7 +39,7 @@ interface OverviewTabProps {
 const OverviewTab: FC<OverviewTabProps> = ({
   workers,
   currentlyWorking,
-  allShifts,
+  activeShifts,
   avgHoursPerDay,
   todayShifts,
   onViewWorkerLogs,
@@ -110,9 +109,7 @@ const OverviewTab: FC<OverviewTabProps> = ({
       >
         <Table
           dataSource={currentlyWorking.map((worker) => {
-            const currentShift = allShifts.find(
-              (s) => s.userId === worker.id && isShiftActive(s)
-            );
+            const currentShift = activeShifts.find((s) => s.userId === worker.id);
             return { ...worker, currentShift };
           })}
           rowKey="id"

@@ -135,11 +135,11 @@ export const GET_USER_SHIFTS = gql`
   }
 `;
 
-export const GET_ALL_SHIFTS = gql`
+export const GET_MANAGER_OVERVIEW = gql`
   ${USER_FRAGMENT}
-  query GetAllShifts {
+  query GetManagerOverview($startTime: String!, $endTime: String!) {
     serverTime
-    getAllShifts {
+    getActiveShifts {
       id
       userId
       clockInTime
@@ -159,14 +159,49 @@ export const GET_ALL_SHIFTS = gql`
       user {
         ...UserFields
       }
-      corrections {
+    }
+    getShiftsInRange(startTime: $startTime, endTime: $endTime) {
+      id
+      clockInTime
+      duration
+    }
+  }
+`;
+
+export const GET_SHIFT_LOGS = gql`
+  ${USER_FRAGMENT}
+  query GetShiftLogs($page: Int!, $pageSize: Int!, $userId: String) {
+    getShiftLogs(page: $page, pageSize: $pageSize, userId: $userId) {
+      totalCount
+      items {
         id
-        reason
-        previousClockOutTime
-        correctedClockOutTime
+        userId
+        clockInTime
+        clockOutTime
+        clockInLatitude
+        clockInLongitude
+        clockOutLatitude
+        clockOutLongitude
+        duration
+        notes
+        legacyNotes
+        clockInNotes
+        clockOutNotes
+        status
         createdAt
-        actor {
+        updatedAt
+        user {
           ...UserFields
+        }
+        corrections {
+          id
+          reason
+          previousClockOutTime
+          correctedClockOutTime
+          createdAt
+          actor {
+            ...UserFields
+          }
         }
       }
     }

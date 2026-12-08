@@ -3,6 +3,7 @@
 import { FC, useState } from "react";
 import {
   Button,
+  Alert,
   Card,
   DatePicker,
   Form,
@@ -17,12 +18,14 @@ import {
   message,
 } from "antd";
 import type { Shift, User } from "@/lib/types";
+import { useQuery } from "@apollo/client";
+import { GET_SHIFT_LOGS } from "@/lib/graphql-queries";
+import { formatShiftDuration } from "@/lib/shift-state";
 
 const { Text } = Typography;
 const { useBreakpoint } = Grid;
 
 interface ShiftLogsTabProps {
-  shifts: Shift[];
   workers: User[];
   selectedWorker: string | null;
   onSelectWorker: (id: string | null) => void;
@@ -31,6 +34,10 @@ interface ShiftLogsTabProps {
     clockOutTime: string,
     reason: string,
   ) => Promise<void>;
+  formatDuration: (
+    startTime: string | number,
+    endTime: string | number | null,
+  ) => string;
 }
 
 interface CorrectionFormValues {
@@ -42,11 +49,11 @@ interface CorrectionFormValues {
 }
 
 const ShiftLogsTab: FC<ShiftLogsTabProps> = ({
-  shifts,
   workers,
   selectedWorker,
   onSelectWorker,
   onCorrectOpenShift,
+  formatDuration,
 }) => {
   const screens = useBreakpoint();
   const isMobile = !screens.md;
@@ -54,6 +61,40 @@ const ShiftLogsTab: FC<ShiftLogsTabProps> = ({
   const [isSubmittingCorrection, setIsSubmittingCorrection] = useState(false);
   const [form] = Form.useForm<CorrectionFormValues>();
   const [messageApi, contextHolder] = message.useMessage();
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(4);
+  const {
+    data: shiftLogsData,
+    loading,
+    error,
+  } = useQuery(GET_SHIFT_LOGS, {
+    variables: { page, pageSize, userId: selectedWorker },
+    notifyOnNetworkStatusChange: true,
+  });
+  const shifts: Shift[] = shiftLogsData?.getShiftLogs?.items ?? [];
+  const totalCount: number = shiftLogsData?.getShiftLogs?.totalCount ?? 0;
+  const formattedShifts = shifts.map((shift) => ({
+    ...shift,
+    workerName: shift.user.name || "Unknown Worker",
+    clockInTimeFormatted: new Date(shift.clockInTime).toLocaleString(),
+    clockOutTimeFormatted: shift.clockOutTime
+      ? new Date(shift.clockOutTime).toLocaleString()
+      : "Still clocked in",
+    durationFormatted:
+      shift.duration === null
+        ? formatDuration(shift.clockInTime, null)
+        : formatShiftDuration(shift.duration),
+  }));
+
+  const handleWorkerChange = (workerId: string | undefined) => {
+    setPage(1);
+    onSelectWorker(workerId ?? null);
+  };
+
+  const handlePageChange = (nextPage: number, nextPageSize: number) => {
+    setPage(nextPageSize === pageSize ? nextPage : 1);
+    setPageSize(nextPageSize);
+  };
 
   const openCorrection = (shift: Shift) => {
     form.resetFields();
@@ -99,13 +140,21 @@ const ShiftLogsTab: FC<ShiftLogsTabProps> = ({
       size={isMobile ? "small" : "medium"}
       styles={{ body: { padding: isMobile ? 0 : "24px" } }}
       >
+        {error && (
+          <Alert
+            type="error"
+            showIcon
+            message="Unable to load shift logs."
+            style={{ margin: isMobile ? "12px 12px 0" : "0 0 16px" }}
+          />
+        )}
         <Space style={{ marginBottom: 16, padding: isMobile ? "12px 12px 0" : 0 }}>
           <Select
             placeholder="Filter by worker"
             style={{ width: isMobile ? "100%" : 200 }}
             allowClear
-            value={selectedWorker}
-            onChange={onSelectWorker}
+            value={selectedWorker ?? undefined}
+            onChange={handleWorkerChange}
           >
             {workers.map((worker) => (
               <Select.Option key={worker.id} value={worker.id}>
@@ -116,12 +165,19 @@ const ShiftLogsTab: FC<ShiftLogsTabProps> = ({
         </Space>
 
         <Table
-          dataSource={shifts.filter((shift) =>
-            selectedWorker ? shift.user.id === selectedWorker : true,
-          )}
+          dataSource={formattedShifts}
           rowKey="id"
           scroll={{ x: "max-content" }}
-          pagination={{ pageSize: 4, size: isMobile ? "small" : "medium" }}
+          loading={loading}
+          pagination={{
+            current: page,
+            pageSize,
+            total: totalCount,
+            showSizeChanger: true,
+            pageSizeOptions: ["4", "10", "20", "50"],
+            onChange: handlePageChange,
+            size: isMobile ? "small" : "medium",
+          }}
           size={isMobile ? "small" : "middle"}
           expandable={{
             rowExpandable: (shift) =>

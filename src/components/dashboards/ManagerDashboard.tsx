@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect } from 'react';
-import { useQuery, useMutation } from '@apollo/client';
+import { useQuery, useMutation, useApolloClient } from '@apollo/client';
 import {
   Typography,
   Layout,
@@ -17,7 +17,8 @@ import {
 } from 'antd';
 import {
   GET_ALL_USERS,
-  GET_ALL_SHIFTS,
+  GET_MANAGER_OVERVIEW,
+  GET_SHIFT_LOGS,
   CORRECT_OPEN_SHIFT,
   GET_LOCATION_PERIMETER,
   UPDATE_LOCATION_PERIMETER,
@@ -32,7 +33,7 @@ import {
   MenuUnfoldOutlined,
   RedoOutlined,
 } from '@ant-design/icons';
-import type { Shift, User } from '@/lib/types';
+import type { User } from '@/lib/types';
 
 import DashboardNavBar from './NavBar';
 import OverviewTab from '@/components/manager/OverviewTab';
@@ -40,12 +41,22 @@ import StaffTab from '@/components/manager/StaffTab';
 import ShiftLogsTab from '@/components/manager/ShiftLogsTab';
 import LocationSettingsTab from '@/components/manager/LocationSettingsTab';
 import { useDashboardSection } from '@/hooks/useDashboardSection';
-import { formatShiftDuration, isShiftActive } from '@/lib/shift-state';
 
 const { useForm } = Form;
 const { Header, Content, Footer, Sider } = Layout;
 const { useBreakpoint } = Grid;
 const managerSections = ['overview', 'staff', 'analytics', 'settings'] as const;
+
+const getLocalDayRange = () => {
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+
+  return {
+    startTime: start.toISOString(),
+    endTime: end.toISOString(),
+  };
+};
 
 const ManagerDashboard = ({ user }: { user: User }) => {
   const screens = useBreakpoint();
@@ -56,6 +67,8 @@ const ManagerDashboard = ({ user }: { user: User }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedWorker, setSelectedWorker] = useState<string | null>(null);
   const [form] = useForm();
+  const [todayRange, setTodayRange] = useState(getLocalDayRange);
+  const apolloClient = useApolloClient();
   const { token } = theme.useToken();
   const { colorBgContainer, borderRadiusLG } = token;
   const [messageApi, contextHolder] = message.useMessage();
@@ -68,11 +81,12 @@ const ManagerDashboard = ({ user }: { user: User }) => {
     refetch: refetchUsers,
   } = useQuery(GET_ALL_USERS);
   const {
-    data: shiftsData,
+    data: overviewData,
     loading: shiftsLoading,
     error: shiftsError,
-    refetch: refetchShifts,
-  } = useQuery(GET_ALL_SHIFTS, {
+    refetch: refetchOverview,
+  } = useQuery(GET_MANAGER_OVERVIEW, {
+    variables: todayRange,
     pollInterval: 30_000,
     skipPollAttempt: () =>
       typeof document !== 'undefined' &&
@@ -81,27 +95,13 @@ const ManagerDashboard = ({ user }: { user: User }) => {
   const { data: perimeterData, loading: perimeterLoading } = useQuery(GET_LOCATION_PERIMETER);
   const [updatePerimeter] = useMutation(UPDATE_LOCATION_PERIMETER);
   const [correctOpenShiftMutation] = useMutation(CORRECT_OPEN_SHIFT, {
-    update(cache, { data }) {
-      const correctedShift = data?.correctOpenShift;
-      if (!correctedShift) return;
-
-      cache.updateQuery<{ getAllShifts: Shift[] }>({
-        query: GET_ALL_SHIFTS,
-      }, (existing) =>
-        existing
-          ? {
-              ...existing,
-              getAllShifts: existing.getAllShifts.map((shift) =>
-                shift.id === correctedShift.id ? correctedShift : shift,
-              ),
-            }
-          : existing,
-      );
-    },
+    refetchQueries: [GET_MANAGER_OVERVIEW, GET_SHIFT_LOGS],
+    awaitRefetchQueries: true,
   });
 
   const allUsers = usersData?.getAllUsers || [];
-  const allShifts = shiftsData?.getAllShifts || [];
+  const activeShifts = overviewData?.getActiveShifts || [];
+  const todayShifts = overviewData?.getShiftsInRange || [];
   const perimeterSettings = perimeterData?.getLocationPerimeter;
 
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -109,14 +109,35 @@ const ManagerDashboard = ({ user }: { user: User }) => {
   // Function to handle data refreshing
   const handleRefresh = useCallback(async () => {
     setIsRefreshing(true);
+    const currentRange = getLocalDayRange();
+    setTodayRange(currentRange);
     try {
-      await Promise.all([refetchUsers(), refetchShifts()]);
+      await Promise.all([
+        refetchUsers(),
+        refetchOverview(currentRange),
+        apolloClient.refetchQueries({ include: [GET_SHIFT_LOGS] }),
+      ]);
     } catch (error) {
       messageApi.error('Failed to refresh data');
     } finally {
       setIsRefreshing(false);
     }
-  }, [refetchUsers, refetchShifts, messageApi]);
+  }, [refetchUsers, refetchOverview, apolloClient, messageApi]);
+
+  useEffect(() => {
+    const now = new Date();
+    const nextMidnight = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() + 1,
+    );
+    const timeout = window.setTimeout(
+      () => setTodayRange(getLocalDayRange()),
+      Math.max(nextMidnight.getTime() - now.getTime() + 1000, 1),
+    );
+
+    return () => window.clearTimeout(timeout);
+  }, [todayRange.startTime]);
 
   useEffect(() => {
     const refreshWhenVisible = () => {
@@ -161,16 +182,9 @@ const ManagerDashboard = ({ user }: { user: User }) => {
   const workers =
     usersData?.getAllUsers?.filter((u: any) => u.role === 'CARE_WORKER') || [];
   const currentlyWorking = workers.filter((worker: any) =>
-    allShifts.some(
-      (shift: any) => shift.userId === worker.id && isShiftActive(shift),
-    )
+    activeShifts.some((shift: { userId: string }) => shift.userId === worker.id),
   );
   const totalWorkers = workers.length;
-
-  const today = new Date().toDateString();
-  const todayShifts = allShifts.filter((shift: any) => {
-    return new Date(shift.clockInTime).toDateString() === today;
-  });
 
   const avgHoursPerDay =
     todayShifts.reduce((acc: number, shift: any) => {
@@ -218,40 +232,6 @@ const ManagerDashboard = ({ user }: { user: User }) => {
     } catch (error) {
       messageApi.error('Failed to update perimeter settings');
     }
-  };
-
-  // Data preparation for Manager Shift History Table
-  const getShiftHistory = () => {
-    if (!allShifts) return [];
-
-    return allShifts.map((shift: any) => {
-      const clockIn = new Date(shift.clockInTime).getTime();
-      const clockOut = shift.clockOutTime
-        ? new Date(shift.clockOutTime).getTime()
-        : null;
-
-      const durationMinutes = shift.duration;
-      const durationHours =
-        durationMinutes === null
-          ? (Date.now() - clockIn) / (1000 * 60 * 60)
-          : durationMinutes / 60;
-      const durationFormatted =
-        durationMinutes === null
-          ? formatDuration(clockIn, null)
-          : formatShiftDuration(durationMinutes);
-
-      return {
-        ...shift,
-        key: shift.id,
-        workerName: shift.user.name || 'Unknown Worker',
-        clockInTimeFormatted: new Date(clockIn).toLocaleString(),
-        clockOutTimeFormatted: clockOut
-          ? new Date(clockOut).toLocaleString()
-          : 'Still clocked in',
-        durationFormatted,
-        totalHours: durationHours, // Keep in hours for calculations
-      };
-    });
   };
 
   const siderStyle: React.CSSProperties = {
@@ -318,8 +298,8 @@ const ManagerDashboard = ({ user }: { user: User }) => {
     />
   );
 
-  const lastUpdated = shiftsData?.serverTime
-    ? new Date(shiftsData.serverTime).toLocaleTimeString([], {
+  const lastUpdated = overviewData?.serverTime
+    ? new Date(overviewData.serverTime).toLocaleTimeString([], {
         hour: 'numeric',
         minute: '2-digit',
       })
@@ -342,7 +322,7 @@ const ManagerDashboard = ({ user }: { user: User }) => {
             workers={totalWorkers}
             todayShifts={todayShifts}
             avgHoursPerDay={avgHoursPerDay}
-            allShifts={allShifts}
+            activeShifts={activeShifts}
             onViewWorkerLogs={handleViewWorkerLogs}
             formatDuration={formatDuration}
           />
@@ -352,11 +332,11 @@ const ManagerDashboard = ({ user }: { user: User }) => {
       case 'analytics':
         return (
           <ShiftLogsTab
-            shifts={getShiftHistory()}
             workers={workers}
             selectedWorker={selectedWorker}
             onSelectWorker={setSelectedWorker}
             onCorrectOpenShift={handleCorrectOpenShift}
+            formatDuration={formatDuration}
           />
         );
       case 'settings':
@@ -374,7 +354,7 @@ const ManagerDashboard = ({ user }: { user: User }) => {
             workers={totalWorkers}
             todayShifts={todayShifts}
             avgHoursPerDay={avgHoursPerDay}
-            allShifts={allShifts}
+            activeShifts={activeShifts}
             onViewWorkerLogs={handleViewWorkerLogs}
             formatDuration={formatDuration}
           />

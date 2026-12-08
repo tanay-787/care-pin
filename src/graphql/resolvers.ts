@@ -134,6 +134,97 @@ export const resolvers = {
       })
     },
 
+    getActiveShifts: async (_: unknown, __: unknown, context: any) => {
+      const currentUser = context.currentUser
+      if (!currentUser || currentUser.role !== "MANAGER") {
+        throw new Error("Manager access required")
+      }
+
+      return await prisma.shift.findMany({
+        where: { clockOutTime: null },
+        include: { user: true },
+        orderBy: { clockInTime: "desc" },
+      })
+    },
+
+    getShiftsInRange: async (
+      _: unknown,
+      { startTime, endTime }: { startTime: string; endTime: string },
+      context: any,
+    ) => {
+      const currentUser = context.currentUser
+      if (!currentUser || currentUser.role !== "MANAGER") {
+        throw new Error("Manager access required")
+      }
+
+      const start = new Date(startTime)
+      const end = new Date(endTime)
+      const rangeMs = end.getTime() - start.getTime()
+      if (
+        !Number.isFinite(start.getTime()) ||
+        !Number.isFinite(end.getTime()) ||
+        rangeMs <= 0 ||
+        rangeMs > 26 * 60 * 60 * 1000
+      ) {
+        throw new GraphQLError("A valid time range of at most 26 hours is required.", {
+          extensions: { code: "BAD_USER_INPUT" },
+        })
+      }
+
+      return await prisma.shift.findMany({
+        where: { clockInTime: { gte: start, lt: end } },
+        select: { id: true, clockInTime: true, clockOutTime: true },
+        orderBy: [{ clockInTime: "desc" }, { id: "desc" }],
+      })
+    },
+
+    getShiftLogs: async (
+      _: unknown,
+      {
+        page,
+        pageSize,
+        userId,
+      }: { page: number; pageSize: number; userId?: string | null },
+      context: any,
+    ) => {
+      const currentUser = context.currentUser
+      if (!currentUser || currentUser.role !== "MANAGER") {
+        throw new Error("Manager access required")
+      }
+      if (
+        !Number.isInteger(page) ||
+        page < 1 ||
+        page > 1_000_000 ||
+        !Number.isInteger(pageSize) ||
+        pageSize < 1 ||
+        pageSize > 100
+      ) {
+        throw new GraphQLError("Page must be positive and page size must be between 1 and 100.", {
+          extensions: { code: "BAD_USER_INPUT" },
+        })
+      }
+
+      const where = userId ? { userId } : {}
+      const [items, totalCount] = await prisma.$transaction([
+        prisma.shift.findMany({
+          where,
+          skip: (page - 1) * pageSize,
+          take: pageSize,
+          include: {
+            user: true,
+            corrections: {
+              include: { actor: true },
+              orderBy: { createdAt: "desc" },
+            },
+          },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        }),
+        prisma.shift.count({ where }),
+      ])
+
+      return { items, totalCount }
+    },
+
     getAllShifts: async (_: unknown, __: unknown, context: any) => {
       const currentUser = context.currentUser
       if (!currentUser || currentUser.role !== "MANAGER") {

@@ -41,6 +41,11 @@ export const typeDefs = /* GraphQL */ `
     actor: User!
   }
 
+  type ShiftLogPage {
+    items: [Shift!]!
+    totalCount: Int!
+  }
+
   type LocationPerimeter {
     id: String!
     centerLatitude: Float!
@@ -67,7 +72,10 @@ export const typeDefs = /* GraphQL */ `
     getCurrentUser: User
     getAllUsers: [User!]!
     getUserShifts(userId: String!): [Shift!]!
-    getAllShifts: [Shift!]!
+    getActiveShifts: [Shift!]!
+    getShiftsInRange(startTime: String!, endTime: String!): [Shift!]!
+    getShiftLogs(page: Int!, pageSize: Int!, userId: String): ShiftLogPage!
+    getAllShifts: [Shift!]! @deprecated(reason: "Use getActiveShifts or getShiftLogs.")
     getLocationPerimeter: LocationPerimeter
   }
 
