@@ -54,6 +54,23 @@ function assertClockActionLocation(
   }
 }
 
+function getShiftPageBounds(page: number, pageSize: number) {
+  if (
+    !Number.isInteger(page) ||
+    page < 1 ||
+    page > 1_000_000 ||
+    !Number.isInteger(pageSize) ||
+    pageSize < 1 ||
+    pageSize > 100
+  ) {
+    throw new GraphQLError("Page must be positive and page size must be between 1 and 100.", {
+      extensions: { code: "BAD_USER_INPUT" },
+    })
+  }
+
+  return { skip: (page - 1) * pageSize, take: pageSize }
+}
+
 export const resolvers = {
   Shift: {
     clockInTime: (shift: { clockInTime: Date | string }) =>
@@ -118,20 +135,74 @@ export const resolvers = {
 
 
 
-    getUserShifts: async (_: unknown, { userId }: { userId: string }, context: any) => {
+    getMyActiveShift: async (_: unknown, __: unknown, context: any) => {
       const currentUser = context.currentUser
       if (!currentUser) throw new Error("Authentication required")
 
-      // Users can only see their own shifts unless they're a manager
-      if (currentUser.role !== "MANAGER" && currentUser.id !== userId) {
-        throw new Error("Access denied")
-      }
-
-      return await prisma.shift.findMany({
-        where: { userId },
+      return await prisma.shift.findFirst({
+        where: { userId: currentUser.id, clockOutTime: null },
         include: { user: true },
-        orderBy: { createdAt: "desc" },
+        orderBy: { clockInTime: "desc" },
       })
+    },
+
+    getMyShiftSummary: async (_: unknown, __: unknown, context: any) => {
+      const currentUser = context.currentUser
+      if (!currentUser) throw new Error("Authentication required")
+
+      const weekStart = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+      const [summary] = await prisma.$queryRaw<
+        {
+          totalShiftCount: number
+          completedShiftCount: number
+          totalCompletedDurationMinutes: number
+          thisWeekDurationMinutes: number
+        }[]
+      >`
+        SELECT
+          COUNT(*)::int AS "totalShiftCount",
+          COUNT(*) FILTER (WHERE "clockOutTime" IS NOT NULL)::int AS "completedShiftCount",
+          COALESCE(
+            SUM(FLOOR(EXTRACT(EPOCH FROM ("clockOutTime" - "clockInTime")) / 60))
+              FILTER (WHERE "clockOutTime" IS NOT NULL),
+            0
+          )::int AS "totalCompletedDurationMinutes",
+          COALESCE(
+            SUM(FLOOR(EXTRACT(EPOCH FROM ("clockOutTime" - "clockInTime")) / 60))
+              FILTER (
+                WHERE "clockOutTime" IS NOT NULL
+                  AND "clockInTime" >= ${weekStart}
+              ),
+            0
+          )::int AS "thisWeekDurationMinutes"
+        FROM "public"."shifts"
+        WHERE "userId" = ${currentUser.id}
+      `
+
+      return summary
+    },
+
+    getMyShiftLogs: async (
+      _: unknown,
+      { page, pageSize }: { page: number; pageSize: number },
+      context: any,
+    ) => {
+      const currentUser = context.currentUser
+      if (!currentUser) throw new Error("Authentication required")
+
+      const { skip, take } = getShiftPageBounds(page, pageSize)
+      const where = { userId: currentUser.id }
+      const [items, totalCount] = await prisma.$transaction([
+        prisma.shift.findMany({
+          where,
+          skip,
+          take,
+          orderBy: [{ clockInTime: "desc" }, { id: "desc" }],
+        }),
+        prisma.shift.count({ where }),
+      ])
+
+      return { items, totalCount }
     },
 
     getActiveShifts: async (_: unknown, __: unknown, context: any) => {
@@ -202,25 +273,14 @@ export const resolvers = {
       if (!currentUser || currentUser.role !== "MANAGER") {
         throw new Error("Manager access required")
       }
-      if (
-        !Number.isInteger(page) ||
-        page < 1 ||
-        page > 1_000_000 ||
-        !Number.isInteger(pageSize) ||
-        pageSize < 1 ||
-        pageSize > 100
-      ) {
-        throw new GraphQLError("Page must be positive and page size must be between 1 and 100.", {
-          extensions: { code: "BAD_USER_INPUT" },
-        })
-      }
+      const { skip, take } = getShiftPageBounds(page, pageSize)
 
       const where = userId ? { userId } : {}
       const [items, totalCount] = await prisma.$transaction([
         prisma.shift.findMany({
           where,
-          skip: (page - 1) * pageSize,
-          take: pageSize,
+          skip,
+          take,
           include: {
             user: true,
             corrections: {

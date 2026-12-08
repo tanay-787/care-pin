@@ -8,22 +8,21 @@ const { useBreakpoint } = Grid;
 import { AppOutline, UnorderedListOutline } from "antd-mobile-icons"
 import {
   GET_LOCATION_PERIMETER,
-  GET_USER_SHIFTS,
+  GET_MY_ACTIVE_SHIFT,
   CLOCK_IN,
   CLOCK_OUT,
 } from "@/lib/graphql-queries"
 import { getUserLocation } from "@/lib/get-location"
 import { getAddressFromCoords } from "@/lib/get-address"
-import type { Shift, User } from "@/lib/types"
+import type { Shift } from "@/lib/types"
 import ClockScreen from "@/components/careworker/ClockScreen";
 import HistoryScreen from "@/components/careworker/HistoryScreen";
 import WorkerNavBar from "@/components/careworker/WorkerNavBar"
 import { useDashboardSection } from "@/hooks/useDashboardSection"
-import { formatShiftDuration, isShiftActive } from "@/lib/shift-state"
 
 const workerSections = ["home", "history"] as const
 
-const CareWorkerDashboard = ({ user }: { user: User }) => {
+const CareWorkerDashboard = () => {
   const [location, setLocation] = useState<any>(null)
   const [locationLoading, setLocationLoading] = useState(false)
   const [clockLoading, setClockLoading] = useState(false)
@@ -39,9 +38,7 @@ const CareWorkerDashboard = ({ user }: { user: User }) => {
     loading: shiftsLoading,
     error: shiftsError,
     refetch: refetchShifts,
-  } = useQuery<{ getUserShifts: Shift[] }>(GET_USER_SHIFTS, {
-    variables: { userId: user.id },
-  })
+  } = useQuery<{ getMyActiveShift: Shift | null }>(GET_MY_ACTIVE_SHIFT)
 
   const { data: perimeterData } = useQuery(GET_LOCATION_PERIMETER, {
     pollInterval: 30000, // Poll every 30 seconds for perimeter updates
@@ -52,14 +49,10 @@ const CareWorkerDashboard = ({ user }: { user: User }) => {
       const newShift = data?.clockIn
       if (!newShift) return
 
-      cache.updateQuery<{ getUserShifts: Shift[] }>({
-        query: GET_USER_SHIFTS,
-        variables: { userId: user.id },
-      }, (existing) =>
-        existing
-          ? { ...existing, getUserShifts: [newShift, ...existing.getUserShifts] }
-          : existing,
-      )
+      cache.writeQuery<{ getMyActiveShift: Shift | null }>({
+        query: GET_MY_ACTIVE_SHIFT,
+        data: { getMyActiveShift: newShift },
+      })
     },
   })
 
@@ -68,19 +61,10 @@ const CareWorkerDashboard = ({ user }: { user: User }) => {
       const updatedShift = data?.clockOut
       if (!updatedShift) return
 
-      cache.updateQuery<{ getUserShifts: Shift[] }>({
-        query: GET_USER_SHIFTS,
-        variables: { userId: user.id },
-      }, (existing) =>
-        existing
-          ? {
-              ...existing,
-              getUserShifts: existing.getUserShifts.map((shift) =>
-                shift.id === updatedShift.id ? updatedShift : shift,
-              ),
-            }
-          : existing,
-      )
+      cache.writeQuery<{ getMyActiveShift: Shift | null }>({
+        query: GET_MY_ACTIVE_SHIFT,
+        data: { getMyActiveShift: null },
+      })
     },
   })
 
@@ -109,10 +93,24 @@ const CareWorkerDashboard = ({ user }: { user: User }) => {
     getCurrentLocation()
   }, [getCurrentLocation])
 
-  const currentShift =
-    shiftsData?.getUserShifts.find(isShiftActive) ?? null
+  useEffect(() => {
+    const refreshShiftWhenVisible = () => {
+      if (document.visibilityState === "visible") {
+        void refetchShifts()
+      }
+    }
+
+    document.addEventListener("visibilitychange", refreshShiftWhenVisible)
+    return () =>
+      document.removeEventListener("visibilitychange", refreshShiftWhenVisible)
+  }, [refetchShifts])
+
+  const currentShift = shiftsData?.getMyActiveShift ?? null
   const shiftStateReady =
-    !shiftsLoading && !shiftsError && Array.isArray(shiftsData?.getUserShifts)
+    !shiftsLoading &&
+    !shiftsError &&
+    shiftsData !== undefined &&
+    Object.prototype.hasOwnProperty.call(shiftsData, "getMyActiveShift")
 
   const calculateDistance = (lat1: number, lon1: number, lat2: number, lon2: number) => {
     const R = 6371 // Earth's radius in km
@@ -195,70 +193,6 @@ const CareWorkerDashboard = ({ user }: { user: User }) => {
     }
   }
 
-  const formatDuration = (startTime: string | number) => {
-    const now = Date.now()
-    const start =
-      typeof startTime === "string"
-        ? new Date(startTime).getTime()
-        : startTime
-    const diff = now - start
-    const hours = Math.floor(diff / (1000 * 60 * 60))
-    const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60))
-    return `${hours}h ${minutes}m`
-  }
-
-
-  const getWorkerHistory = () => {
-    if (!shiftsData?.getUserShifts) return []
-
-    return shiftsData.getUserShifts
-      .map((shift) => {
-        const clockIn = new Date(shift.clockInTime).getTime()
-        const durationHours =
-          shift.duration === null ? null : shift.duration / 60
-
-        return {
-          ...shift,
-          key: shift.id,
-          durationLabel: shift.duration !== null
-            ? formatShiftDuration(shift.duration)
-            : formatDuration(clockIn),
-          totalHours: durationHours ?? 0,
-        }
-      })
-      .sort(
-        (a, b) =>
-          new Date(b.clockInTime).getTime() -
-          new Date(a.clockInTime).getTime(),
-      )
-  }
-
-
-  const getWorkerStats = () => {
-    const history = getWorkerHistory()
-    const completedShifts = history.filter((shift) => !isShiftActive(shift))
-
-    const totalHours = completedShifts.reduce((acc: number, shift: any) => acc + (shift.totalHours || 0), 0)
-    const avgHoursPerShift = completedShifts.length > 0 ? totalHours / completedShifts.length : 0
-
-    // This week's hours
-    const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
-    const thisWeekShifts = completedShifts.filter(
-      (shift) => new Date(shift.clockInTime) >= weekAgo,
-    )
-    const thisWeekHours = thisWeekShifts.reduce((acc: number, shift: any) => acc + (shift.totalHours || 0), 0)
-
-    return {
-      totalShifts: history.length,
-      completedShifts: completedShifts.length,
-      totalHours: totalHours.toFixed(1),
-      avgHoursPerShift: avgHoursPerShift.toFixed(1),
-      thisWeekHours: thisWeekHours.toFixed(1),
-    }
-  }
-
-  const workerHistory = getWorkerHistory()
-  const workerStats = getWorkerStats()
   const perimeter = perimeterData?.getLocationPerimeter
 
   const screens = useBreakpoint();
@@ -293,11 +227,7 @@ const CareWorkerDashboard = ({ user }: { user: User }) => {
               handleClockAction={handleClockAction}
             />
           ) : (
-            <HistoryScreen
-              workerStats={workerStats}
-              workerHistory={workerHistory}
-              shiftsLoading={shiftsLoading}
-            />
+            <HistoryScreen />
           )}
         </div>
 

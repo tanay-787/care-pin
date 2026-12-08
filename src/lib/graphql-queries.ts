@@ -108,10 +108,10 @@ export const CLOCK_OUT = gql`
 `;
 
 // Shift Queries
-export const GET_USER_SHIFTS = gql`
+export const GET_MY_ACTIVE_SHIFT = gql`
   ${USER_FRAGMENT}
-  query GetUserShifts($userId: String!) {
-    getUserShifts(userId: $userId) {
+  query GetMyActiveShift {
+    getMyActiveShift {
       id
       userId
       clockInTime
@@ -130,6 +130,36 @@ export const GET_USER_SHIFTS = gql`
       updatedAt
       user {
         ...UserFields
+      }
+    }
+  }
+`;
+
+export const GET_MY_SHIFT_SUMMARY = gql`
+  query GetMyShiftSummary {
+    getMyShiftSummary {
+      totalShiftCount
+      completedShiftCount
+      totalCompletedDurationMinutes
+      thisWeekDurationMinutes
+    }
+  }
+`;
+
+export const GET_MY_SHIFT_LOGS = gql`
+  query GetMyShiftLogs($page: Int!, $pageSize: Int!) {
+    serverTime
+    getMyShiftLogs(page: $page, pageSize: $pageSize) {
+      totalCount
+      items {
+        id
+        clockInTime
+        clockOutTime
+        duration
+        status
+        clockInNotes
+        clockOutNotes
+        legacyNotes
       }
     }
   }

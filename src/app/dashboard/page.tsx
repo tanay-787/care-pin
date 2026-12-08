@@ -10,7 +10,7 @@ const DashboardPage: React.FC = () => {
     <AuthGuard
       // Pass functions that take the user object and return the dashboard component
       managerDashboard={(user: User) => <ManagerDashboard user={user} />}
-      careWorkerDashboard={(user: User) => <CareWorkerDashboard user={user} />}
+      careWorkerDashboard={() => <CareWorkerDashboard />}
     />
   );
 };

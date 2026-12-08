@@ -47,6 +47,7 @@ model Shift {
   user               User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   corrections        ShiftCorrection[]
   
+  @@index([userId, clockInTime, id], map: "shifts_userId_clockInTime_id_idx")
   @@map("shifts")
 }
 
