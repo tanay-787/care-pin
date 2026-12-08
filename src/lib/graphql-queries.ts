@@ -138,6 +138,7 @@ export const GET_USER_SHIFTS = gql`
 export const GET_ALL_SHIFTS = gql`
   ${USER_FRAGMENT}
   query GetAllShifts {
+    serverTime
     getAllShifts {
       id
       userId

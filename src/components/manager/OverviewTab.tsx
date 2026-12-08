@@ -17,7 +17,6 @@ import {
   TeamOutlined,
   ClockCircleOutlined,
   HistoryOutlined,
-  RedoOutlined,
 } from '@ant-design/icons';
 import type { User, Shift } from '@/lib/types';
 import { isShiftActive } from '@/lib/shift-state';
@@ -36,8 +35,6 @@ interface OverviewTabProps {
     startTime: string | number,
     endTime: string | number | null
   ) => string;
-  onRefresh: () => void;
-  isRefreshing: boolean;
 }
 
 const OverviewTab: FC<OverviewTabProps> = ({
@@ -48,8 +45,6 @@ const OverviewTab: FC<OverviewTabProps> = ({
   todayShifts,
   onViewWorkerLogs,
   formatDuration,
-  onRefresh,
-  isRefreshing,
 }) => {
   const [, setTick] = useState(0);
   const screens = useBreakpoint();
@@ -112,16 +107,6 @@ const OverviewTab: FC<OverviewTabProps> = ({
         title="Currently Working Staff"
         size={isMobile ? 'small' : 'medium'}
         styles={{ body: { padding: isMobile ? 0 : '24px' } }}
-        extra={
-          <Button
-            icon={<RedoOutlined />}
-            onClick={onRefresh}
-            loading={isRefreshing}
-            size={isMobile ? 'small' : 'middle'}
-          >
-            {isMobile ? '' : 'Refresh'}
-          </Button>
-        }
       >
         <Table
           dataSource={currentlyWorking.map((worker) => {

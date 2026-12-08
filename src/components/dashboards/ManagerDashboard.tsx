@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { useQuery, useMutation } from '@apollo/client';
 import {
   Typography,
@@ -30,6 +30,7 @@ import {
   TeamOutlined,
   BarChartOutlined,
   MenuUnfoldOutlined,
+  RedoOutlined,
 } from '@ant-design/icons';
 import type { Shift, User } from '@/lib/types';
 
@@ -60,8 +61,23 @@ const ManagerDashboard = ({ user }: { user: User }) => {
   const [messageApi, contextHolder] = message.useMessage();
 
   // GraphQL queries and mutations
-  const { data: usersData, loading: usersLoading, refetch: refetchUsers } = useQuery(GET_ALL_USERS);
-  const { data: shiftsData, loading: shiftsLoading, refetch: refetchShifts } = useQuery(GET_ALL_SHIFTS);
+  const {
+    data: usersData,
+    loading: usersLoading,
+    error: usersError,
+    refetch: refetchUsers,
+  } = useQuery(GET_ALL_USERS);
+  const {
+    data: shiftsData,
+    loading: shiftsLoading,
+    error: shiftsError,
+    refetch: refetchShifts,
+  } = useQuery(GET_ALL_SHIFTS, {
+    pollInterval: 30_000,
+    skipPollAttempt: () =>
+      typeof document !== 'undefined' &&
+      document.visibilityState !== 'visible',
+  });
   const { data: perimeterData, loading: perimeterLoading } = useQuery(GET_LOCATION_PERIMETER);
   const [updatePerimeter] = useMutation(UPDATE_LOCATION_PERIMETER);
   const [correctOpenShiftMutation] = useMutation(CORRECT_OPEN_SHIFT, {
@@ -97,9 +113,22 @@ const ManagerDashboard = ({ user }: { user: User }) => {
       await Promise.all([refetchUsers(), refetchShifts()]);
     } catch (error) {
       messageApi.error('Failed to refresh data');
+    } finally {
+      setIsRefreshing(false);
     }
-    setIsRefreshing(false);
   }, [refetchUsers, refetchShifts, messageApi]);
+
+  useEffect(() => {
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void handleRefresh();
+      }
+    };
+
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () =>
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+  }, [handleRefresh]);
 
   // Helper function to format duration
   const formatDuration = (
@@ -289,6 +318,21 @@ const ManagerDashboard = ({ user }: { user: User }) => {
     />
   );
 
+  const lastUpdated = shiftsData?.serverTime
+    ? new Date(shiftsData.serverTime).toLocaleTimeString([], {
+        hour: 'numeric',
+        minute: '2-digit',
+      })
+    : null;
+  const refreshError = usersError || shiftsError;
+  const refreshStatus = refreshError
+    ? 'Could not refresh dashboard data'
+    : isRefreshing || shiftsLoading
+      ? 'Updating…'
+      : lastUpdated
+        ? `Updated ${lastUpdated}`
+        : 'Waiting for first update';
+
   const renderContent = () => {
     switch (activeTab) {
       case 'overview':
@@ -301,8 +345,6 @@ const ManagerDashboard = ({ user }: { user: User }) => {
             allShifts={allShifts}
             onViewWorkerLogs={handleViewWorkerLogs}
             formatDuration={formatDuration}
-            onRefresh={handleRefresh}
-            isRefreshing={isRefreshing}
           />
         );
       case 'staff':
@@ -335,8 +377,6 @@ const ManagerDashboard = ({ user }: { user: User }) => {
             allShifts={allShifts}
             onViewWorkerLogs={handleViewWorkerLogs}
             formatDuration={formatDuration}
-            onRefresh={handleRefresh}
-            isRefreshing={isRefreshing}
           />
         );
     }
@@ -380,6 +420,31 @@ const ManagerDashboard = ({ user }: { user: User }) => {
                 borderRadius: borderRadiusLG,
               }}
             >
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  alignItems: 'center',
+                  gap: 12,
+                  flexWrap: 'wrap',
+                  marginBottom: 16,
+                }}
+              >
+                <Typography.Text
+                  type={refreshError ? 'danger' : 'secondary'}
+                  aria-live="polite"
+                >
+                  {refreshStatus}
+                </Typography.Text>
+                <Button
+                  icon={<RedoOutlined />}
+                  onClick={handleRefresh}
+                  loading={isRefreshing}
+                  size={isMobile ? 'small' : 'middle'}
+                >
+                  Refresh
+                </Button>
+              </div>
               {renderContent()}
             </div>
           </Content>

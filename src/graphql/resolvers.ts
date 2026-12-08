@@ -98,6 +98,8 @@ export const resolvers = {
   },
 
   Query: {
+    serverTime: () => new Date().toISOString(),
+
     getCurrentUser: async (_: unknown, __: unknown, context: any) => {
       return context.currentUser
     },

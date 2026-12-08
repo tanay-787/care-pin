@@ -63,6 +63,7 @@ export const typeDefs = /* GraphQL */ `
   }
 
   type Query {
+    serverTime: String!
     getCurrentUser: User
     getAllUsers: [User!]!
     getUserShifts(userId: String!): [Shift!]!
