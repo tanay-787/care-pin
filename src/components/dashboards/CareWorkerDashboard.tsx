@@ -19,7 +19,7 @@ import ClockScreen from "@/components/careworker/ClockScreen";
 import HistoryScreen from "@/components/careworker/HistoryScreen";
 import WorkerNavBar from "@/components/careworker/WorkerNavBar"
 import { useDashboardSection } from "@/hooks/useDashboardSection"
-import { isShiftActive } from "@/lib/shift-state"
+import { formatShiftDuration, isShiftActive } from "@/lib/shift-state"
 
 const workerSections = ["home", "history"] as const
 
@@ -214,21 +214,16 @@ const CareWorkerDashboard = ({ user }: { user: User }) => {
     return shiftsData.getUserShifts
       .map((shift) => {
         const clockIn = new Date(shift.clockInTime).getTime()
-        const clockOut = shift.clockOutTime
-          ? new Date(shift.clockOutTime).getTime()
-          : null
-
-        const durationHours = clockOut
-          ? (clockOut - clockIn) / (1000 * 60 * 60) // convert ms diff → hours
-          : null
+        const durationHours =
+          shift.duration === null ? null : shift.duration / 60
 
         return {
           ...shift,
           key: shift.id,
-          durationLabel: durationHours !== null
-            ? `${durationHours.toFixed(2)}h`
+          durationLabel: shift.duration !== null
+            ? formatShiftDuration(shift.duration)
             : formatDuration(clockIn),
-          totalHours: durationHours !== null ? durationHours : 0,
+          totalHours: durationHours ?? 0,
         }
       })
       .sort(

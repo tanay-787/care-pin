@@ -19,6 +19,9 @@ export interface Shift {
   clockOutLongitude: number | null;
   duration: number | null;
   notes: string | null;
+  legacyNotes: string | null;
+  clockInNotes: string | null;
+  clockOutNotes: string | null;
   status: "CLOCKED_IN" | "CLOCKED_OUT";
   userId: string;
   createdAt: string;

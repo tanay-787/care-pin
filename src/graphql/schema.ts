@@ -19,8 +19,12 @@ export const typeDefs = /* GraphQL */ `
     clockInLongitude: Float
     clockOutLatitude: Float
     clockOutLongitude: Float
+    """Whole elapsed minutes, rounded down; null while the shift is open."""
     duration: Int
-    notes: String
+    notes: String @deprecated(reason: "Use action-specific notes or legacyNotes.")
+    legacyNotes: String
+    clockInNotes: String
+    clockOutNotes: String
     status: ShiftStatus!
     createdAt: String!
     updatedAt: String!

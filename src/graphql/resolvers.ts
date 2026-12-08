@@ -64,6 +64,23 @@ export const resolvers = {
       new Date(shift.createdAt).toISOString(),
     updatedAt: (shift: { updatedAt: Date | string }) =>
       new Date(shift.updatedAt).toISOString(),
+    duration: (shift: {
+      clockInTime: Date | string;
+      clockOutTime: Date | string | null;
+    }) =>
+      shift.clockOutTime === null
+        ? null
+        : Math.floor(
+            (new Date(shift.clockOutTime).getTime() -
+              new Date(shift.clockInTime).getTime()) /
+              (1000 * 60),
+          ),
+    notes: (shift: {
+      legacyNotes: string | null;
+      clockInNotes: string | null;
+      clockOutNotes: string | null;
+    }) => shift.clockOutNotes ?? shift.clockInNotes ?? shift.legacyNotes,
+    legacyNotes: (shift: { legacyNotes: string | null }) => shift.legacyNotes,
     status: (shift: { clockOutTime: Date | string | null }) =>
       shift.clockOutTime === null ? "CLOCKED_IN" : "CLOCKED_OUT",
     corrections: (shift: { corrections: unknown[] }) => shift.corrections,
@@ -246,7 +263,7 @@ export const resolvers = {
             clockInTime: new Date(),
             clockInLatitude: latitude,
             clockInLongitude: longitude,
-            notes,
+            clockInNotes: notes,
           },
           include: { user: true },
         })
@@ -305,17 +322,13 @@ export const resolvers = {
         assertClockActionLocation(latitude, longitude, perimeter)
 
         const clockOutTime = new Date()
-        const duration = Math.floor(
-          (clockOutTime.getTime() - shift.clockInTime.getTime()) / (1000 * 60),
-        )
         const result = await transaction.shift.updateMany({
           where: { id: shiftId, clockOutTime: null },
           data: {
             clockOutTime,
             clockOutLatitude: latitude,
             clockOutLongitude: longitude,
-            notes,
-            duration,
+            clockOutNotes: notes,
           },
         })
 
@@ -386,10 +399,6 @@ export const resolvers = {
           where: { id: shiftId, clockOutTime: null },
           data: {
             clockOutTime: correctedClockOutTime,
-            duration: Math.floor(
-              (correctedClockOutTime.getTime() - shift.clockInTime.getTime()) /
-                (1000 * 60),
-            ),
           },
         })
         if (result.count !== 1) {

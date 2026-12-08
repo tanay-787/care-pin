@@ -124,9 +124,33 @@ const ShiftLogsTab: FC<ShiftLogsTabProps> = ({
           pagination={{ pageSize: 4, size: isMobile ? "small" : "medium" }}
           size={isMobile ? "small" : "middle"}
           expandable={{
-            rowExpandable: (shift) => Boolean(shift.corrections?.length),
+            rowExpandable: (shift) =>
+              Boolean(
+                shift.corrections?.length ||
+                  shift.clockInNotes ||
+                  shift.clockOutNotes ||
+                  shift.legacyNotes,
+              ),
             expandedRowRender: (shift) => (
               <div style={{ display: "grid", gap: 12 }}>
+                {shift.clockInNotes && (
+                  <div>
+                    <Text strong>Clock-in note</Text>
+                    <div>{shift.clockInNotes}</div>
+                  </div>
+                )}
+                {shift.clockOutNotes && (
+                  <div>
+                    <Text strong>Clock-out note</Text>
+                    <div>{shift.clockOutNotes}</div>
+                  </div>
+                )}
+                {shift.legacyNotes && (
+                  <div>
+                    <Text strong>Earlier note (action unknown)</Text>
+                    <div>{shift.legacyNotes}</div>
+                  </div>
+                )}
                 {shift.corrections?.map((correction) => (
                   <div key={correction.id}>
                     <Text strong>

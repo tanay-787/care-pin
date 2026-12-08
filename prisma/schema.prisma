@@ -35,8 +35,11 @@ model Shift {
   clockInLongitude   Float?
   clockOutLatitude   Float?
   clockOutLongitude  Float?
-  notes              String? // Keep notes nullable
-  duration           Int?        // Duration in minutes
+  legacyNotes        String?     @map("notes")
+  clockInNotes       String?
+  clockOutNotes      String?
+  // Keep the column for older generated clients; GraphQL derives duration from timestamps.
+  duration           Int?        @ignore
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
   

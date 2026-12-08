@@ -67,6 +67,9 @@ export const CLOCK_IN = gql`
       clockOutLongitude
       duration
       notes
+      legacyNotes
+      clockInNotes
+      clockOutNotes
       status
       createdAt
       updatedAt
@@ -91,6 +94,9 @@ export const CLOCK_OUT = gql`
       clockOutLongitude
       duration
       notes
+      legacyNotes
+      clockInNotes
+      clockOutNotes
       status
       createdAt
       updatedAt
@@ -116,6 +122,9 @@ export const GET_USER_SHIFTS = gql`
       clockOutLongitude
       duration
       notes
+      legacyNotes
+      clockInNotes
+      clockOutNotes
       status
       createdAt
       updatedAt
@@ -140,6 +149,9 @@ export const GET_ALL_SHIFTS = gql`
       clockOutLongitude
       duration
       notes
+      legacyNotes
+      clockInNotes
+      clockOutNotes
       status
       createdAt
       updatedAt
@@ -182,6 +194,9 @@ export const CORRECT_OPEN_SHIFT = gql`
       clockOutLongitude
       duration
       notes
+      legacyNotes
+      clockInNotes
+      clockOutNotes
       status
       createdAt
       updatedAt

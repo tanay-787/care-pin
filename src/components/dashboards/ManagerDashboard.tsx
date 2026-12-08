@@ -39,7 +39,7 @@ import StaffTab from '@/components/manager/StaffTab';
 import ShiftLogsTab from '@/components/manager/ShiftLogsTab';
 import LocationSettingsTab from '@/components/manager/LocationSettingsTab';
 import { useDashboardSection } from '@/hooks/useDashboardSection';
-import { isShiftActive } from '@/lib/shift-state';
+import { formatShiftDuration, isShiftActive } from '@/lib/shift-state';
 
 const { useForm } = Form;
 const { Header, Content, Footer, Sider } = Layout;
@@ -145,12 +145,8 @@ const ManagerDashboard = ({ user }: { user: User }) => {
 
   const avgHoursPerDay =
     todayShifts.reduce((acc: number, shift: any) => {
-      if (shift.clockOutTime) {
-        const hours =
-          (new Date(shift.clockOutTime).getTime() -
-            new Date(shift.clockInTime).getTime()) /
-          (1000 * 60 * 60);
-        return acc + hours;
+      if (shift.duration !== null) {
+        return acc + shift.duration / 60;
       }
       return acc;
     }, 0) / Math.max(todayShifts.length, 1);
@@ -205,8 +201,15 @@ const ManagerDashboard = ({ user }: { user: User }) => {
         ? new Date(shift.clockOutTime).getTime()
         : null;
 
-      const durationInMs = clockOut ? clockOut - clockIn : Date.now() - clockIn;
-      const durationHours = durationInMs / (1000 * 60 * 60);
+      const durationMinutes = shift.duration;
+      const durationHours =
+        durationMinutes === null
+          ? (Date.now() - clockIn) / (1000 * 60 * 60)
+          : durationMinutes / 60;
+      const durationFormatted =
+        durationMinutes === null
+          ? formatDuration(clockIn, null)
+          : formatShiftDuration(durationMinutes);
 
       return {
         ...shift,
@@ -216,7 +219,7 @@ const ManagerDashboard = ({ user }: { user: User }) => {
         clockOutTimeFormatted: clockOut
           ? new Date(clockOut).toLocaleString()
           : 'Still clocked in',
-        durationFormatted: formatDuration(clockIn, clockOut),
+        durationFormatted,
         totalHours: durationHours, // Keep in hours for calculations
       };
     });

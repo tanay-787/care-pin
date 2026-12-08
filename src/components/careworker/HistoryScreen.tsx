@@ -154,7 +154,17 @@ export default function HistoryScreen({
                     {formatTime(shift.clockOutTime)}
                   </span>
                   <span>Duration {shift.durationLabel}</span>
-                  {shift.notes && <span>Note: {shift.notes}</span>}
+                  {shift.clockInNotes && (
+                    <span>Clock-in note: {shift.clockInNotes}</span>
+                  )}
+                  {shift.clockOutNotes && (
+                    <span>Clock-out note: {shift.clockOutNotes}</span>
+                  )}
+                  {shift.legacyNotes && (
+                    <span>
+                      Earlier note (action unknown): {shift.legacyNotes}
+                    </span>
+                  )}
                 </div>
               }
             />
