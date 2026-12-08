@@ -13,6 +13,9 @@ const ClockMap = dynamic(() => import("@/components/careworker/ClockMap"), {
 
 interface ClockScreenProps {
   currentShift: Shift | null
+  shiftStateReady: boolean
+  shiftStateError: boolean
+  onRetryShiftState: () => void
   clockLoading: boolean
   perimeter: {
     centerLatitude: number
@@ -26,6 +29,9 @@ interface ClockScreenProps {
 
 export default function ClockScreen({
   currentShift,
+  shiftStateReady,
+  shiftStateError,
+  onRetryShiftState,
   clockLoading,
   perimeter,
   isWithinPerimeter,
@@ -35,6 +41,7 @@ export default function ClockScreen({
   const [showPerimeterError, setShowPerimeterError] = useState(false)
 
   const handleButtonClick = () => {
+    if (!shiftStateReady) return
     if (perimeter?.isActive && !isWithinPerimeter()) {
       setShowPerimeterError(true)
       return
@@ -44,11 +51,18 @@ export default function ClockScreen({
   }
 
   const shiftStartTime = currentShift
-    ? new Date(Number(currentShift.clockInTime)).toLocaleTimeString([], {
+    ? new Date(currentShift.clockInTime).toLocaleTimeString([], {
         hour: "numeric",
         minute: "2-digit",
       })
     : null
+  const shiftHeading = shiftStateError
+    ? "Unable to load shift status"
+    : !shiftStateReady
+      ? "Checking your shift status…"
+      : currentShift
+        ? "You’re on shift"
+        : "Ready to begin?"
 
   return (
     <div
@@ -139,7 +153,7 @@ export default function ClockScreen({
                   Your shift
                 </div>
                 <strong style={{ fontSize: 19 }}>
-                  {currentShift ? "You’re on shift" : "Ready to begin?"}
+                  {shiftHeading}
                 </strong>
                 {shiftStartTime && (
                   <div
@@ -153,10 +167,44 @@ export default function ClockScreen({
                   </div>
                 )}
               </div>
-              <Tag color={currentShift ? "success" : "default"} fill="outline">
-                {currentShift ? "Clocked in" : "Not started"}
+              <Tag
+                color={
+                  currentShift
+                    ? "success"
+                    : shiftStateReady
+                      ? "default"
+                      : "warning"
+                }
+                fill="outline"
+              >
+                {currentShift
+                  ? "Clocked in"
+                  : shiftStateError
+                    ? "Unavailable"
+                    : shiftStateReady
+                      ? "Not started"
+                      : "Checking"}
               </Tag>
             </div>
+
+            {shiftStateError && (
+              <div
+                role="alert"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  color: "var(--adm-color-danger)",
+                  fontSize: 13,
+                }}
+              >
+                <span>Refresh before recording a clock action.</span>
+                <Button size="small" fill="none" onClick={onRetryShiftState}>
+                  Retry
+                </Button>
+              </div>
+            )}
 
             {locationLoading && (
               <div
@@ -191,7 +239,7 @@ export default function ClockScreen({
               color={currentShift ? "danger" : "primary"}
               loading={clockLoading}
               onClick={handleButtonClick}
-              disabled={locationLoading}
+              disabled={locationLoading || !shiftStateReady}
               style={{
                 height: 58,
                 borderRadius: 18,
@@ -208,7 +256,11 @@ export default function ClockScreen({
                 }}
               >
                 <ClockCircleOutline fontSize={22} />
-                {currentShift ? "Clock Out" : "Clock In"}
+                {!shiftStateReady
+                  ? "Checking status"
+                  : currentShift
+                    ? "Clock Out"
+                    : "Clock In"}
               </span>
             </Button>
           </Space>

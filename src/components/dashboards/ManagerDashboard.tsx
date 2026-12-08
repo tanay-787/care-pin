@@ -38,6 +38,7 @@ import StaffTab from '@/components/manager/StaffTab';
 import ShiftLogsTab from '@/components/manager/ShiftLogsTab';
 import LocationSettingsTab from '@/components/manager/LocationSettingsTab';
 import { useDashboardSection } from '@/hooks/useDashboardSection';
+import { isShiftActive } from '@/lib/shift-state';
 
 const { useForm } = Form;
 const { Header, Content, Footer, Sider } = Layout;
@@ -85,9 +86,15 @@ const ManagerDashboard = ({ user }: { user: User }) => {
     startTime: string | number,
     endTime: string | number | null
   ) => {
-    const start = typeof startTime === 'string' ? parseInt(startTime, 10) : startTime;
-    const end =
-      endTime ? (typeof endTime === 'string' ? parseInt(endTime, 10) : endTime) : Date.now();
+    const start =
+      typeof startTime === 'string'
+        ? new Date(startTime).getTime()
+        : startTime;
+    const end = endTime
+      ? typeof endTime === 'string'
+        ? new Date(endTime).getTime()
+        : endTime
+      : Date.now();
 
     if (end < start) return 'Invalid Duration'; // Should not happen with correct data
 
@@ -105,21 +112,23 @@ const ManagerDashboard = ({ user }: { user: User }) => {
   const workers =
     usersData?.getAllUsers?.filter((u: any) => u.role === 'CARE_WORKER') || [];
   const currentlyWorking = workers.filter((worker: any) =>
-    allShifts.some((shift: any) => shift.userId === worker.id && !shift.clockOutTime)
+    allShifts.some(
+      (shift: any) => shift.userId === worker.id && isShiftActive(shift),
+    )
   );
   const totalWorkers = workers.length;
 
   const today = new Date().toDateString();
   const todayShifts = allShifts.filter((shift: any) => {
-    return new Date(parseInt(shift.clockInTime, 10)).toDateString() === today;
+    return new Date(shift.clockInTime).toDateString() === today;
   });
 
   const avgHoursPerDay =
     todayShifts.reduce((acc: number, shift: any) => {
       if (shift.clockOutTime) {
         const hours =
-          (new Date(parseInt(shift.clockOutTime, 10)).getTime() -
-            new Date(parseInt(shift.clockInTime, 10)).getTime()) /
+          (new Date(shift.clockOutTime).getTime() -
+            new Date(shift.clockInTime).getTime()) /
           (1000 * 60 * 60);
         return acc + hours;
       }
@@ -161,9 +170,9 @@ const ManagerDashboard = ({ user }: { user: User }) => {
     if (!allShifts) return [];
 
     return allShifts.map((shift: any) => {
-      const clockIn = parseInt(shift.clockInTime, 10);
+      const clockIn = new Date(shift.clockInTime).getTime();
       const clockOut = shift.clockOutTime
-        ? parseInt(shift.clockOutTime, 10)
+        ? new Date(shift.clockOutTime).getTime()
         : null;
 
       const durationInMs = clockOut ? clockOut - clockIn : Date.now() - clockIn;

@@ -20,6 +20,7 @@ import {
   RedoOutlined,
 } from '@ant-design/icons';
 import type { User, Shift } from '@/lib/types';
+import { isShiftActive } from '@/lib/shift-state';
 
 const { Text } = Typography;
 const { useBreakpoint } = Grid;
@@ -125,7 +126,7 @@ const OverviewTab: FC<OverviewTabProps> = ({
         <Table
           dataSource={currentlyWorking.map((worker) => {
             const currentShift = allShifts.find(
-              (s) => s.userId === worker.id && !s.clockOutTime
+              (s) => s.userId === worker.id && isShiftActive(s)
             );
             return { ...worker, currentShift };
           })}
@@ -146,7 +147,7 @@ const OverviewTab: FC<OverviewTabProps> = ({
               render: (_: unknown, record: any) =>
                 record.currentShift
                   ? new Date(
-                      parseInt(record.currentShift.clockInTime, 10)
+                      record.currentShift.clockInTime
                     ).toLocaleString()
                   : '-',
             },

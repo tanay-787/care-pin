@@ -35,7 +35,6 @@ model Shift {
   clockOutLatitude   Float?
   clockOutLongitude  Float?
   notes              String? // Keep notes nullable
-  status             ShiftStatus @default(CLOCKED_IN)
   duration           Int?        // Duration in minutes
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
@@ -78,9 +77,4 @@ model PushSubscription {
 enum UserRole {
   MANAGER
   CARE_WORKER
-}
-
-enum ShiftStatus {
-  CLOCKED_IN
-  CLOCKED_OUT
 }

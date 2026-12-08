@@ -14,16 +14,16 @@ import {
 } from "@/lib/graphql-queries"
 import { getUserLocation } from "@/lib/get-location"
 import { getAddressFromCoords } from "@/lib/get-address"
-import type { User } from "@/lib/types"
+import type { Shift, User } from "@/lib/types"
 import ClockScreen from "@/components/careworker/ClockScreen";
 import HistoryScreen from "@/components/careworker/HistoryScreen";
 import WorkerNavBar from "@/components/careworker/WorkerNavBar"
 import { useDashboardSection } from "@/hooks/useDashboardSection"
+import { isShiftActive } from "@/lib/shift-state"
 
 const workerSections = ["home", "history"] as const
 
 const CareWorkerDashboard = ({ user }: { user: User }) => {
-  const [currentShift, setCurrentShift] = useState<any>(null)
   const [location, setLocation] = useState<any>(null)
   const [locationLoading, setLocationLoading] = useState(false)
   const [clockLoading, setClockLoading] = useState(false)
@@ -37,8 +37,9 @@ const CareWorkerDashboard = ({ user }: { user: User }) => {
   const {
     data: shiftsData,
     loading: shiftsLoading,
+    error: shiftsError,
     refetch: refetchShifts,
-  } = useQuery(GET_USER_SHIFTS, {
+  } = useQuery<{ getUserShifts: Shift[] }>(GET_USER_SHIFTS, {
     variables: { userId: user.id },
   })
 
@@ -47,24 +48,39 @@ const CareWorkerDashboard = ({ user }: { user: User }) => {
   })
 
   const [clockInMutation] = useMutation(CLOCK_IN, {
-    onCompleted: (data) => {
-      setCurrentShift(data.clockIn)
-      messageApi.success("Successfully clocked in!")
-      refetchShifts()
-    },
-    onError: (error) => {
-      messageApi.error(error.message || "Failed to clock in")
+    update(cache, { data }) {
+      const newShift = data?.clockIn
+      if (!newShift) return
+
+      cache.updateQuery<{ getUserShifts: Shift[] }>({
+        query: GET_USER_SHIFTS,
+        variables: { userId: user.id },
+      }, (existing) =>
+        existing
+          ? { ...existing, getUserShifts: [newShift, ...existing.getUserShifts] }
+          : existing,
+      )
     },
   })
 
   const [clockOutMutation] = useMutation(CLOCK_OUT, {
-    onCompleted: (data) => {
-      setCurrentShift(null)
-      messageApi.success("Successfully clocked out!")
-      refetchShifts()
-    },
-    onError: (error) => {
-      messageApi.error(error.message || "Failed to clock out")
+    update(cache, { data }) {
+      const updatedShift = data?.clockOut
+      if (!updatedShift) return
+
+      cache.updateQuery<{ getUserShifts: Shift[] }>({
+        query: GET_USER_SHIFTS,
+        variables: { userId: user.id },
+      }, (existing) =>
+        existing
+          ? {
+              ...existing,
+              getUserShifts: existing.getUserShifts.map((shift) =>
+                shift.id === updatedShift.id ? updatedShift : shift,
+              ),
+            }
+          : existing,
+      )
     },
   })
 
@@ -86,18 +102,17 @@ const CareWorkerDashboard = ({ user }: { user: User }) => {
       setLocationLoading(false);
       messageApi.error(error.message || "Failed to get your current location.");
     }
-  }, []);
+  }, [messageApi]);
 
 
   useEffect(() => {
-    if (shiftsData?.getUserShifts) {
-      const activeShift = shiftsData.getUserShifts.find((shift: any) => shift.status === "CLOCKED_IN")
-      setCurrentShift(activeShift || null)
-    }
-
-    // Get current location when the component mounts and shiftsData changes
     getCurrentLocation()
-  }, [shiftsData, getCurrentLocation])
+  }, [getCurrentLocation])
+
+  const currentShift =
+    shiftsData?.getUserShifts.find(isShiftActive) ?? null
+  const shiftStateReady =
+    !shiftsLoading && !shiftsError && Array.isArray(shiftsData?.getUserShifts)
 
   const calculateDistance = (lat1: number, lon1: number, lat2: number, lon2: number) => {
     const R = 6371 // Earth's radius in km
@@ -152,29 +167,40 @@ const CareWorkerDashboard = ({ user }: { user: User }) => {
           },
         })
       } else {
-        // Clock out
-        if (currentShift) {
-          await clockOutMutation({
-            variables: {
-              shiftId: currentShift.id,
-              latitude: location.latitude,
-              longitude: location.longitude,
-              notes: note || undefined,
-            },
-          })
+        if (!currentShift) {
+          throw new Error("No active shift is available to clock out.")
         }
+        await clockOutMutation({
+          variables: {
+            shiftId: currentShift.id,
+            latitude: location.latitude,
+            longitude: location.longitude,
+            notes: note || undefined,
+          },
+        })
       }
-    } catch (error) {
-      console.error("Clock action error:", error)
-    }
 
-    setClockLoading(false)
-    setNoteModalVisible(false)
+      messageApi.success(
+        clockAction === "in"
+          ? "Successfully clocked in!"
+          : "Successfully clocked out!",
+      )
+      setNoteModalVisible(false)
+    } catch (error) {
+      messageApi.error(
+        error instanceof Error ? error.message : "Unable to update your shift.",
+      )
+    } finally {
+      setClockLoading(false)
+    }
   }
 
   const formatDuration = (startTime: string | number) => {
     const now = Date.now()
-    const start = typeof startTime === "string" ? parseInt(startTime, 10) : startTime
+    const start =
+      typeof startTime === "string"
+        ? new Date(startTime).getTime()
+        : startTime
     const diff = now - start
     const hours = Math.floor(diff / (1000 * 60 * 60))
     const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60))
@@ -186,9 +212,11 @@ const CareWorkerDashboard = ({ user }: { user: User }) => {
     if (!shiftsData?.getUserShifts) return []
 
     return shiftsData.getUserShifts
-      .map((shift: any) => {
-        const clockIn = parseInt(shift.clockInTime, 10)
-        const clockOut = shift.clockOutTime ? parseInt(shift.clockOutTime, 10) : null
+      .map((shift) => {
+        const clockIn = new Date(shift.clockInTime).getTime()
+        const clockOut = shift.clockOutTime
+          ? new Date(shift.clockOutTime).getTime()
+          : null
 
         const durationHours = clockOut
           ? (clockOut - clockIn) / (1000 * 60 * 60) // convert ms diff → hours
@@ -203,20 +231,26 @@ const CareWorkerDashboard = ({ user }: { user: User }) => {
           totalHours: durationHours !== null ? durationHours : 0,
         }
       })
-      .sort((a: any, b: any) => parseInt(b.clockInTime, 10) - parseInt(a.clockInTime, 10))
+      .sort(
+        (a, b) =>
+          new Date(b.clockInTime).getTime() -
+          new Date(a.clockInTime).getTime(),
+      )
   }
 
 
   const getWorkerStats = () => {
     const history = getWorkerHistory()
-    const completedShifts = history.filter((shift: any) => shift.status === "CLOCKED_OUT")
+    const completedShifts = history.filter((shift) => !isShiftActive(shift))
 
     const totalHours = completedShifts.reduce((acc: number, shift: any) => acc + (shift.totalHours || 0), 0)
     const avgHoursPerShift = completedShifts.length > 0 ? totalHours / completedShifts.length : 0
 
     // This week's hours
     const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
-    const thisWeekShifts = completedShifts.filter((shift: any) => new Date(shift.clockInTime) >= weekAgo)
+    const thisWeekShifts = completedShifts.filter(
+      (shift) => new Date(shift.clockInTime) >= weekAgo,
+    )
     const thisWeekHours = thisWeekShifts.reduce((acc: number, shift: any) => acc + (shift.totalHours || 0), 0)
 
     return {
@@ -253,6 +287,11 @@ const CareWorkerDashboard = ({ user }: { user: User }) => {
           {activeTab === "home" ? (
             <ClockScreen
               currentShift={currentShift}
+              shiftStateReady={shiftStateReady}
+              shiftStateError={Boolean(shiftsError)}
+              onRetryShiftState={() => {
+                void refetchShifts()
+              }}
               clockLoading={clockLoading}
               perimeter={perimeter}
               isWithinPerimeter={isWithinPerimeter}

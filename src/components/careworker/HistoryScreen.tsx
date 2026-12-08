@@ -33,7 +33,7 @@ interface HistoryScreenProps {
 
 function formatTime(timestamp: string | null) {
   if (!timestamp) return "In progress"
-  return new Date(Number(timestamp)).toLocaleTimeString([], {
+  return new Date(timestamp).toLocaleTimeString([], {
     hour: "numeric",
     minute: "2-digit",
   })
@@ -138,7 +138,7 @@ export default function HistoryScreen({
           workerHistory.map((shift) => (
             <List.Item
               key={shift.id}
-              title={new Date(Number(shift.clockInTime)).toLocaleDateString()}
+              title={new Date(shift.clockInTime).toLocaleDateString()}
               extra={
                 <Tag
                   color={shift.status === "CLOCKED_IN" ? "success" : "default"}

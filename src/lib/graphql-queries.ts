@@ -54,6 +54,7 @@ export const UPDATE_AUTO_GEO = gql`
 
 // Shift Mutations
 export const CLOCK_IN = gql`
+  ${USER_FRAGMENT}
   mutation ClockIn($latitude: Float!, $longitude: Float!, $notes: String) {
     clockIn(latitude: $latitude, longitude: $longitude, notes: $notes) {
       id
@@ -69,11 +70,15 @@ export const CLOCK_IN = gql`
       status
       createdAt
       updatedAt
+      user {
+        ...UserFields
+      }
     }
   }
 `;
 
 export const CLOCK_OUT = gql`
+  ${USER_FRAGMENT}
   mutation ClockOut($shiftId: String!, $latitude: Float!, $longitude: Float!, $notes: String) {
     clockOut(shiftId: $shiftId, latitude: $latitude, longitude: $longitude, notes: $notes) {
       id
@@ -89,6 +94,9 @@ export const CLOCK_OUT = gql`
       status
       createdAt
       updatedAt
+      user {
+        ...UserFields
+      }
     }
   }
 `;

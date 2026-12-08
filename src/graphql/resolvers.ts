@@ -1,5 +1,6 @@
 import prisma from "@/lib/prisma"
 import webpush from "web-push";
+import { GraphQLError } from "graphql"
 
 // helper: Haversine distance (km)
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number) {
@@ -15,6 +16,19 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number) {
 }
 
 export const resolvers = {
+  Shift: {
+    clockInTime: (shift: { clockInTime: Date | string }) =>
+      new Date(shift.clockInTime).toISOString(),
+    clockOutTime: (shift: { clockOutTime: Date | string | null }) =>
+      shift.clockOutTime ? new Date(shift.clockOutTime).toISOString() : null,
+    createdAt: (shift: { createdAt: Date | string }) =>
+      new Date(shift.createdAt).toISOString(),
+    updatedAt: (shift: { updatedAt: Date | string }) =>
+      new Date(shift.updatedAt).toISOString(),
+    status: (shift: { clockOutTime: Date | string | null }) =>
+      shift.clockOutTime === null ? "CLOCKED_IN" : "CLOCKED_OUT",
+  },
+
   Query: {
     getCurrentUser: async (_: unknown, __: unknown, context: any) => {
       return context.currentUser
@@ -144,17 +158,40 @@ export const resolvers = {
       const user = context.currentUser
       if (!user) throw new Error("Authentication required")
 
-      return await prisma.shift.create({
-        data: {
-          userId: user.id,
-          clockInTime: new Date(),
-          clockInLatitude: latitude,
-          clockInLongitude: longitude,
-          notes,
-          status: "CLOCKED_IN",
-        },
-        include: { user: true },
+      const activeShift = await prisma.shift.findFirst({
+        where: { userId: user.id, clockOutTime: null },
+        select: { id: true },
       })
+      if (activeShift) {
+        throw new GraphQLError("You already have an active shift.", {
+          extensions: { code: "CONFLICT" },
+        })
+      }
+
+      try {
+        return await prisma.shift.create({
+          data: {
+            userId: user.id,
+            clockInTime: new Date(),
+            clockInLatitude: latitude,
+            clockInLongitude: longitude,
+            notes,
+          },
+          include: { user: true },
+        })
+      } catch (error) {
+        if (
+          typeof error === "object" &&
+          error !== null &&
+          "code" in error &&
+          error.code === "P2002"
+        ) {
+          throw new GraphQLError("You already have an active shift.", {
+            extensions: { code: "CONFLICT" },
+          })
+        }
+        throw error
+      }
     },
 
     clockOut: async (
@@ -165,32 +202,48 @@ export const resolvers = {
       const user = context.currentUser
       if (!user) throw new Error("Authentication required")
 
-      const shift = await prisma.shift.findUnique({
-        where: { id: shiftId },
-        include: { user: true },
-      })
+      return await prisma.$transaction(async (transaction) => {
+        const shift = await transaction.shift.findUnique({
+          where: { id: shiftId },
+        })
 
-      if (!shift) throw new Error("Shift not found")
+        if (!shift) throw new Error("Shift not found")
 
-      // Users can only clock out their own shifts unless they're a manager
-      if (user.role !== "MANAGER" && shift.userId !== user.id) {
-        throw new Error("Access denied")
-      }
+        if (user.role !== "MANAGER" && shift.userId !== user.id) {
+          throw new Error("Access denied")
+        }
 
-      const clockOutTime = new Date()
-      const duration = Math.floor((clockOutTime.getTime() - shift.clockInTime.getTime()) / (1000 * 60))
+        if (shift.clockOutTime !== null) {
+          throw new GraphQLError("This shift has already been closed.", {
+            extensions: { code: "CONFLICT" },
+          })
+        }
 
-      return await prisma.shift.update({
-        where: { id: shiftId },
-        data: {
-          clockOutTime,
-          clockOutLatitude: latitude,
-          clockOutLongitude: longitude,
-          notes,
-          status: "CLOCKED_OUT",
-          duration,
-        },
-        include: { user: true },
+        const clockOutTime = new Date()
+        const duration = Math.floor(
+          (clockOutTime.getTime() - shift.clockInTime.getTime()) / (1000 * 60),
+        )
+        const result = await transaction.shift.updateMany({
+          where: { id: shiftId, clockOutTime: null },
+          data: {
+            clockOutTime,
+            clockOutLatitude: latitude,
+            clockOutLongitude: longitude,
+            notes,
+            duration,
+          },
+        })
+
+        if (result.count !== 1) {
+          throw new GraphQLError("This shift has already been closed.", {
+            extensions: { code: "CONFLICT" },
+          })
+        }
+
+        return transaction.shift.findUniqueOrThrow({
+          where: { id: shiftId },
+          include: { user: true },
+        })
       })
     },
 
@@ -292,7 +345,7 @@ export const resolvers = {
       const activeShift = await prisma.shift.findFirst({
         where: {
           userId: user.id,
-          status: "CLOCKED_IN"
+          clockOutTime: null,
         }
       });
 
