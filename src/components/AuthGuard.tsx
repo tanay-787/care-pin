@@ -2,14 +2,16 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Spin, Modal, Select, Button, Typography, Result, Space, Radio, Card, Alert, message } from 'antd'; // Added necessary components
-import { UserOutlined, CrownOutlined } from '@ant-design/icons'; // Added icons
+import { Spin, Modal, Button, Typography, Result, Space, Radio, Card, Alert } from 'antd';
+import { UserOutlined, CrownOutlined } from '@ant-design/icons';
 import { useUser } from '@auth0/nextjs-auth0';
 import { useQuery, useMutation } from '@apollo/client';
 import { GET_CURRENT_USER, CREATE_OR_UPDATE_USER } from '@/lib/graphql-queries';
-import { User } from '@/lib/types'
+import type { User } from '@/lib/types'
 
-const { Title, Paragraph, Text } = Typography; 
+const { Paragraph, Text } = Typography;
+
+type UserRole = 'MANAGER' | 'CARE_WORKER';
 
 interface AuthGuardProps {
   managerDashboard: (user: User) => React.ReactNode;
@@ -20,86 +22,83 @@ const AuthGuard: React.FC<AuthGuardProps> = ({ managerDashboard, careWorkerDashb
   const router = useRouter();
   const { user: auth0User, error: auth0Error, isLoading: auth0Loading } = useUser(); // Auth0 user
 
-  // Fetch user data from your database
   const {
     data: currentUserData,
     loading: userLoading,
+    error: currentUserError,
     refetch: refetchCurrentUser,
-  } = useQuery(GET_CURRENT_USER, {
+  } = useQuery<{ getCurrentUser: User | null }>(GET_CURRENT_USER, {
     skip: !auth0User,
   });
 
-  const [createOrUpdateUser, { loading: updateRoleLoading }] = useMutation(CREATE_OR_UPDATE_USER, {
-    onCompleted: () => {
-      refetchCurrentUser();
-    },
-    onError: (error) => {
-      console.error("Failed to update role:", error);
-    },
-  });
+  const [createOrUpdateUser, { loading: updateRoleLoading, error: updateRoleError }] =
+    useMutation(CREATE_OR_UPDATE_USER);
 
-  const [showRoleSelectionModal, setShowRoleSelectionModal] = useState(false);
-  const [selectedRole, setSelectedRole] = useState<string | undefined>(undefined);
-  const [isAuthorized, setIsAuthorized] = useState(false);
+  const [selectedRole, setSelectedRole] = useState<UserRole>();
+  const userFromDB = currentUserData?.getCurrentUser;
+  const userRole = userFromDB?.role;
+  const isAuthorized = userRole === 'MANAGER' || userRole === 'CARE_WORKER';
+  const showRoleSelectionModal = Boolean(auth0User && userFromDB && !userRole);
 
   useEffect(() => {
-    if (!auth0Loading && !userLoading) {
-      if (!auth0User) {
-        router.push('/auth/login');
-      } else {
-        const userFromDB = currentUserData?.getCurrentUser;
-        if (!userFromDB) {
-          console.error('User data not found in database:', userFromDB);
-          return router.push('/auth/login');
-        }
-        if (!userFromDB.role) {
-          setShowRoleSelectionModal(true);
-        } else {
-          if (userFromDB.role === 'MANAGER' || userFromDB.role === 'CARE_WORKER') {
-            setIsAuthorized(true);
-            setShowRoleSelectionModal(false);
-          } else {
-            setIsAuthorized(false);
-            setShowRoleSelectionModal(false);
-            console.error('Unauthorized role in database:', userFromDB.role);
-          }
-        }
-      }
+    if (!auth0Loading && !auth0User && !auth0Error) {
+      router.replace('/auth/login');
+      return;
     }
-  }, [auth0Loading, userLoading, auth0User, currentUserData, router]);
 
-  // Effect to close modal after successful role update and refetch
-   useEffect(() => {
-      if (!updateRoleLoading && !userLoading && currentUserData?.getCurrentUser?.role) {
-          setShowRoleSelectionModal(false);
-          setIsAuthorized(true);
-          
-          router.refresh();// Assume authorized if role is now present
-      }
-  }, [updateRoleLoading, userLoading, currentUserData, router]);
-
-
-  const handleRoleSelect = (e: any) => { 
-    setSelectedRole(e.target.value);
-  };
+    if (
+      !auth0Loading &&
+      auth0User &&
+      !userLoading &&
+      !currentUserError &&
+      !currentUserData?.getCurrentUser
+    ) {
+      router.replace('/auth/login');
+    }
+  }, [
+    auth0Loading,
+    auth0Error,
+    auth0User,
+    currentUserData,
+    currentUserError,
+    router,
+    userLoading,
+  ]);
 
   const handleSetRole = async () => {
     if (!selectedRole || !auth0User || updateRoleLoading) return;
 
     try {
-      await createOrUpdateUser({ // Use the new mutation function
+      await createOrUpdateUser({
         variables: {
-            email: auth0User.email, // Pass user's email
-            name: auth0User.name || auth0User.email, // Pass user's name (or email if name is null)
-            role: selectedRole,
+          email: auth0User.email,
+          name: auth0User.name || auth0User.email,
+          role: selectedRole,
         },
       });
+      await refetchCurrentUser();
     } catch (error) {
       console.error('Error setting user role:', error);
     }
   };
 
-  // Loading state UI
+  if (auth0Error) {
+    return (
+      <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#f0f2f5" }}>
+        <Result
+          status="error"
+          title="Authentication Error"
+          subTitle={auth0Error.message}
+          extra={
+            <Button type="primary" onClick={() => router.replace('/auth/login')}>
+              Try Login Again
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
+
   if (auth0Loading || userLoading || updateRoleLoading) {
     return (
       <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "#f0f2f5" }}>
@@ -111,23 +110,39 @@ const AuthGuard: React.FC<AuthGuardProps> = ({ managerDashboard, careWorkerDashb
     );
   }
 
-  // Handle Auth0 authentication errors
-  if (auth0Error) {
-      console.error('Auth0 Authentication error:', auth0Error);
-      return (
-        <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#f0f2f5" }}>
-          <Result
-              status="error"
-              title="Authentication Error"
-              subTitle={auth0Error.message}
-              extra={<Button type="primary" onClick={() => router.push('/auth/login')}>Try Login Again</Button>}
-          />
-        </div>
-      );
+  if (currentUserError) {
+    return (
+      <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#f0f2f5" }}>
+        <Result
+          status="error"
+          title="Unable to load your profile"
+          subTitle={currentUserError.message}
+          extra={
+            <Button
+              type="primary"
+              onClick={() => {
+                void refetchCurrentUser().catch((error) =>
+                  console.error("Failed to reload the current user:", error),
+                );
+              }}
+            >
+              Retry
+            </Button>
+          }
+        />
+      </div>
+    );
   }
 
-  // If authenticated via Auth0 but user data is not loaded or role is missing, show the modal
-  if (auth0User && showRoleSelectionModal) {
+  if (!auth0User || !userFromDB) {
+    return (
+      <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#f0f2f5" }}>
+        <Spin size="large" />
+      </div>
+    );
+  }
+
+  if (showRoleSelectionModal) {
     return (
       <div style={{ minHeight: "100vh", background: "#f0f2f5" }}>
         <Modal
@@ -155,7 +170,11 @@ const AuthGuard: React.FC<AuthGuardProps> = ({ managerDashboard, careWorkerDashb
               Welcome! Please select your role to access the appropriate dashboard.
             </Paragraph>
 
-            <Radio.Group value={selectedRole} onChange={handleRoleSelect} style={{ width: "100%" }}>
+            <Radio.Group
+              value={selectedRole}
+              onChange={(event) => setSelectedRole(event.target.value as UserRole)}
+              style={{ width: "100%" }}
+            >
               <Space direction="vertical" size="middle" style={{ width: "100%" }}>
                 <Card
                   style={{
@@ -204,17 +223,21 @@ const AuthGuard: React.FC<AuthGuardProps> = ({ managerDashboard, careWorkerDashb
               type="info"
               showIcon
             />
+            {updateRoleError && (
+              <Alert
+                message="Unable to update your role"
+                description={updateRoleError.message}
+                type="error"
+                showIcon
+              />
+            )}
           </Space>
         </Modal>
       </div>
     );
   }
 
-  // If authenticated and authorized based on user data from database
-  if (auth0User && isAuthorized && currentUserData?.getCurrentUser) {
-    const userRole = currentUserData.getCurrentUser.role;
-    const userFromDB = currentUserData.getCurrentUser;
-    console.log("User Passed All Checks")
+  if (isAuthorized) {
     if (userRole === 'MANAGER') {
       return <>{managerDashboard(userFromDB)}</>;
     } else if (userRole === 'CARE_WORKER') {
@@ -222,22 +245,19 @@ const AuthGuard: React.FC<AuthGuardProps> = ({ managerDashboard, careWorkerDashb
     }
   }
 
-  // Handle case where authenticated but not authorized based on database role
-   if (auth0User && !isAuthorized && currentUserData?.getCurrentUser) {
-     return (
-        <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#f0f2f5" }}>
-          <Result
-            status="403"
-            title="Access Denied"
-            subTitle="You do not have the necessary role to access this page."
-            extra={<Button type="primary" onClick={() => router.push('/')}>Back Home</Button>} // Or logout
-          />
-        </div>
-     );
+  if (userRole) {
+    return (
+      <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#f0f2f5" }}>
+        <Result
+          status="403"
+          title="Access Denied"
+          subTitle="You do not have the necessary role to access this page."
+          extra={<Button type="primary" onClick={() => router.push('/')}>Back Home</Button>}
+        />
+      </div>
+    );
   }
 
-
-  // Fallback
   return null;
 };
 

@@ -5,7 +5,10 @@ import { Button, Card, DotLoading, Space, Tag } from "antd-mobile"
 import { ClockCircleOutline } from "antd-mobile-icons"
 import type { Shift } from "@/lib/types"
 import dynamic from "next/dynamic"
-import { useAutoGeoAlerts } from "@/hooks/useAutoGeoAlerts"
+import {
+  useAutoGeoLocation,
+  type AutoGeoLocation,
+} from "@/hooks/useAutoGeoAlerts"
 
 const ClockMap = dynamic(() => import("@/components/careworker/ClockMap"), {
   ssr: false,
@@ -17,14 +20,19 @@ interface ClockScreenProps {
   shiftStateError: boolean
   onRetryShiftState: () => void
   clockLoading: boolean
+  initialLocation: AutoGeoLocation | null
+  locationLoading: boolean
   perimeter: {
     centerLatitude: number
     centerLongitude: number
     radiusKm: number
     isActive: boolean
   } | null
-  isWithinPerimeter: () => boolean
-  handleClockAction: (action: "in" | "out") => void
+  isWithinPerimeter: (location: AutoGeoLocation) => boolean
+  handleClockAction: (
+    action: "in" | "out",
+    location: AutoGeoLocation,
+  ) => void
 }
 
 export default function ClockScreen({
@@ -33,21 +41,24 @@ export default function ClockScreen({
   shiftStateError,
   onRetryShiftState,
   clockLoading,
+  initialLocation,
+  locationLoading,
   perimeter,
   isWithinPerimeter,
   handleClockAction,
 }: ClockScreenProps) {
-  const { location, locationLoading } = useAutoGeoAlerts()
+  const watchedLocation = useAutoGeoLocation()
+  const location = watchedLocation ?? initialLocation
   const [showPerimeterError, setShowPerimeterError] = useState(false)
 
   const handleButtonClick = () => {
-    if (!shiftStateReady) return
-    if (perimeter?.isActive && !isWithinPerimeter()) {
+    if (!shiftStateReady || !location) return
+    if (perimeter?.isActive && !isWithinPerimeter(location)) {
       setShowPerimeterError(true)
       return
     }
     setShowPerimeterError(false)
-    handleClockAction(currentShift ? "out" : "in")
+    handleClockAction(currentShift ? "out" : "in", location)
   }
 
   const shiftStartTime = currentShift
@@ -239,7 +250,7 @@ export default function ClockScreen({
               color={currentShift ? "danger" : "primary"}
               loading={clockLoading}
               onClick={handleButtonClick}
-              disabled={locationLoading || !shiftStateReady}
+              disabled={locationLoading || !location || !shiftStateReady}
               style={{
                 height: 58,
                 borderRadius: 18,

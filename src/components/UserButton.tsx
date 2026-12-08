@@ -4,6 +4,7 @@ import {
   Avatar,
   Button,
   Dropdown,
+  message,
   Space,
   Switch,
   Typography,
@@ -17,11 +18,10 @@ import {
   UserOutlined,
 } from "@ant-design/icons"
 import { useUser } from "@auth0/nextjs-auth0"
-import { useQuery } from "@apollo/client"
+import { useMutation, useQuery } from "@apollo/client"
 import Link from "next/link"
-import { useAutoGeoAlerts } from "@/hooks/useAutoGeoAlerts"
 import { useThemePreference } from "@/app/providers"
-import { GET_CURRENT_USER } from "@/lib/graphql-queries"
+import { GET_CURRENT_USER, UPDATE_AUTO_GEO } from "@/lib/graphql-queries"
 
 const { Text } = Typography
 
@@ -34,7 +34,18 @@ const UserButton = ({ size = "default" }: UserButtonProps) => {
   const { data: dbUserData, loading: dbLoading } = useQuery(GET_CURRENT_USER, {
     skip: !user,
   })
-  const { autoEnabled, toggleAutoGeo, contextHolder } = useAutoGeoAlerts()
+  const [messageApi, contextHolder] = message.useMessage()
+  const [updateAutoGeo] = useMutation(UPDATE_AUTO_GEO, {
+    update(cache, { data }) {
+      const updatedUser = data?.updateAutoGeo
+      if (!updatedUser) return
+
+      cache.writeQuery({
+        query: GET_CURRENT_USER,
+        data: { getCurrentUser: updatedUser },
+      })
+    },
+  })
   const { colorScheme, preference, setPreference } = useThemePreference()
 
   const appearanceItems: MenuProps["items"] = [
@@ -119,6 +130,18 @@ const UserButton = ({ size = "default" }: UserButtonProps) => {
 
   const dbUser = dbUserData?.getCurrentUser
   const isCareWorker = dbUser?.role === "CARE_WORKER"
+  const autoEnabled = dbUser?.autoGeoAlerts ?? false
+
+  const toggleAutoGeo = (enabled: boolean) => {
+    void updateAutoGeo({ variables: { enabled } })
+      .then(() => {
+        messageApi.success(`Location alerts ${enabled ? "enabled" : "disabled"}`)
+      })
+      .catch((updateError: unknown) => {
+        console.error("Failed to update automatic location alerts:", updateError)
+        messageApi.error("Failed to update alert settings")
+      })
+  }
 
   const initials = user.name
     ? user.name

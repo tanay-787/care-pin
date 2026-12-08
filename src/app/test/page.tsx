@@ -1,12 +1,33 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useSyncExternalStore } from 'react';
 import { useMutation } from '@apollo/client'; // Assuming gql is available from @apollo/client
 import { Button, Card, Space, Typography, message } from 'antd';
 import { SUBSCRIBE_PUSH, GREET_USER } from '@/lib/graphql-queries'; // Adjust the import path as needed
 import { Tag } from 'antd-mobile';
 
 const { Title, Text, Paragraph } = Typography;
+const notificationPermissionChangeEvent = 'carepin-notification-permission-change';
+
+function subscribeToNotificationPermission(onChange: () => void) {
+  window.addEventListener('focus', onChange);
+  document.addEventListener('visibilitychange', onChange);
+  window.addEventListener(notificationPermissionChangeEvent, onChange);
+
+  return () => {
+    window.removeEventListener('focus', onChange);
+    document.removeEventListener('visibilitychange', onChange);
+    window.removeEventListener(notificationPermissionChangeEvent, onChange);
+  };
+}
+
+function getNotificationPermission(): NotificationPermission {
+  return 'Notification' in window ? Notification.permission : 'default';
+}
+
+function getServerNotificationPermission(): NotificationPermission {
+  return 'default';
+}
 
 interface PushSubscriptionDetails {
   endpoint: string;
@@ -34,7 +55,11 @@ function urlBase64ToUint8Array(base64String: string) {
 
 const TestPushPage = () => {
   const [subscription, setSubscription] = useState<PushSubscriptionDetails | null>(null);
-  const [permissionStatus, setPermissionStatus] = useState<NotificationPermission>('default');
+  const permissionStatus = useSyncExternalStore(
+    subscribeToNotificationPermission,
+    getNotificationPermission,
+    getServerNotificationPermission,
+  );
   const [messageApi, contextHolder] = message.useMessage();
 
   const [subscribePushMutation] = useMutation(SUBSCRIBE_PUSH);
@@ -44,9 +69,6 @@ const TestPushPage = () => {
   const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
 
   useEffect(() => {
-    if ('Notification' in window) {
-      setPermissionStatus(Notification.permission);
-    }
     // Check for existing subscription
     navigator.serviceWorker.ready.then(registration => {
       registration.pushManager.getSubscription().then(sub => {
@@ -60,7 +82,7 @@ const TestPushPage = () => {
   const requestPermission = async () => {
     if ('Notification' in window) {
       const permission = await Notification.requestPermission();
-      setPermissionStatus(permission);
+      window.dispatchEvent(new Event(notificationPermissionChangeEvent));
       if (permission === 'granted') {
         messageApi.success('Notification permission granted!');
       } else {

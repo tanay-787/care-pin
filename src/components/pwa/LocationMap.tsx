@@ -42,48 +42,68 @@ export default function LocationMap({
   editable = false,
   onChange,
 }: LocationMapProps) {
-  const [center, setCenter] = useState<LatLngExpression>([centerLat, centerLng]);
+  const [center, setCenter] = useState<[number, number]>([centerLat, centerLng]);
   const [circleRadius, setCircleRadius] = useState(radius * 1000); // meters
   const [address, setAddress] = useState("");
   const markerRef = useRef<L.Marker>(null);
+  const addressRequestIdRef = useRef(0);
 
   // search state
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 
-  
+  // Fetch the initial address; interactive changes update it in their handlers.
   useEffect(() => {
-    setCenter((prev) => {
-      const [prevLat, prevLng] = prev as [number, number];
-      if (prevLat === centerLat && prevLng === centerLng) return prev;
-      return [centerLat, centerLng];
-    });
-    setCircleRadius(radius * 1000);
-  }, [centerLat, centerLng, radius]);
-
-  //Fetch address for given coords
-  // Extract primitives to avoid unnecessary effects from array reference changes
-  const [currentLat, currentLng] = center as [number, number];
-
-  useEffect(() => {
+    let cancelled = false;
+    const requestId = ++addressRequestIdRef.current;
     const fetchAddr = async () => {
-      const addr = await getAddressFromCoords(currentLat, currentLng);
-      setAddress(addr);
+      try {
+        const addr = await getAddressFromCoords(centerLat, centerLng);
+        if (!cancelled && requestId === addressRequestIdRef.current) {
+          setAddress(addr);
+        }
+      } catch (error) {
+        if (!cancelled && requestId === addressRequestIdRef.current) {
+          console.error("Failed to fetch the map address:", error);
+        }
+      }
     };
-    fetchAddr();
-  }, [currentLat, currentLng]);
+
+    void fetchAddr();
+    return () => {
+      cancelled = true;
+    };
+  }, [centerLat, centerLng]);
 
 
   const handleMarkerDragEnd = async () => {
     const marker = markerRef.current;
-    if (marker) {
-      const pos = marker.getLatLng();
-      setCenter([pos.lat, pos.lng]);
+    if (!marker) return;
+
+    const pos = marker.getLatLng();
+    const requestId = ++addressRequestIdRef.current;
+    setCenter([pos.lat, pos.lng]);
+
+    try {
       const addr = await getAddressFromCoords(pos.lat, pos.lng);
+      const currentPosition = markerRef.current?.getLatLng();
+      if (
+        requestId !== addressRequestIdRef.current ||
+        !currentPosition ||
+        currentPosition.lat !== pos.lat ||
+        currentPosition.lng !== pos.lng
+      ) {
+        return;
+      }
+
       setAddress(addr);
       if (onChange) {
         onChange({ lat: pos.lat, lng: pos.lng }, circleRadius / 1000, addr);
+      }
+    } catch (error) {
+      if (requestId === addressRequestIdRef.current) {
+        console.error("Failed to resolve the dragged map location:", error);
       }
     }
   };
@@ -92,7 +112,7 @@ export default function LocationMap({
   const handleRadiusChange = (newRadius: number) => {
     setCircleRadius(newRadius);
     if (onChange) {
-      const [lat, lng] = center as [number, number];
+      const [lat, lng] = center;
       onChange({ lat, lng }, newRadius / 1000, address);
     }
   };
@@ -120,6 +140,7 @@ export default function LocationMap({
 
   // 📍 When user selects a search result
   const handleSelectResult = (place: any) => {
+    addressRequestIdRef.current += 1;
     const lat = parseFloat(place.lat);
     const lon = parseFloat(place.lon);
     setCenter([lat, lon]);

@@ -23,6 +23,22 @@ import type { User, Shift } from '@/lib/types';
 const { Text } = Typography;
 const { useBreakpoint } = Grid;
 
+interface LiveDurationProps {
+  startTime: string;
+  formatDuration: OverviewTabProps['formatDuration'];
+}
+
+const LiveDuration: FC<LiveDurationProps> = ({ startTime, formatDuration }) => {
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    const timer = setInterval(() => setTick((tick) => tick + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  return <>{formatDuration(startTime, null)}</>;
+};
+
 interface OverviewTabProps {
   workers: number;
   currentlyWorking: User[];
@@ -45,16 +61,8 @@ const OverviewTab: FC<OverviewTabProps> = ({
   onViewWorkerLogs,
   formatDuration,
 }) => {
-  const [, setTick] = useState(0);
   const screens = useBreakpoint();
   const isMobile = !screens.md;
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setTick((prev) => prev + 1);
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
 
   return (
     <div style={{ padding: isMobile ? '0' : '0 8px' }}>
@@ -137,7 +145,12 @@ const OverviewTab: FC<OverviewTabProps> = ({
               title: 'Duration',
               render: (_: unknown, record: any) => {
                 if (record.currentShift) {
-                  return formatDuration(record.currentShift.clockInTime, null);
+                  return (
+                    <LiveDuration
+                      startTime={record.currentShift.clockInTime}
+                      formatDuration={formatDuration}
+                    />
+                  );
                 }
                 return '-';
               },

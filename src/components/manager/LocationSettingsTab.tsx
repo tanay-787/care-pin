@@ -43,6 +43,7 @@ const LocationSettingsTab: FC<LocationSettingsTabProps> = ({ perimeterSettings, 
             <Col xs={24} md={12}>
               <div style={{ height: isMobile ? "250px" : "400px", width: "100%", borderRadius: "8px", overflow: "hidden", marginBottom: isMobile ? "12px" : "0" }}>
                 <LocationMap
+                  key={`${perimeterSettings.centerLatitude}:${perimeterSettings.centerLongitude}:${perimeterSettings.radiusKm}`}
                   centerLat={perimeterSettings.centerLatitude}
                   centerLng={perimeterSettings.centerLongitude}
                   radius={perimeterSettings.radiusKm}

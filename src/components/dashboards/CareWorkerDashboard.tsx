@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect } from "react"
 import { useQuery, useMutation } from "@apollo/client"
 import { Grid, message } from "antd"
 import { Button, Popup, TabBar, TextArea } from "antd-mobile"
@@ -13,7 +13,7 @@ import {
   CLOCK_OUT,
 } from "@/lib/graphql-queries"
 import { getUserLocation } from "@/lib/get-location"
-import { getAddressFromCoords } from "@/lib/get-address"
+import { AutoGeoAlertsProvider } from "@/hooks/useAutoGeoAlerts"
 import type { Shift } from "@/lib/types"
 import ClockScreen from "@/components/careworker/ClockScreen";
 import HistoryScreen from "@/components/careworker/HistoryScreen";
@@ -22,16 +22,22 @@ import { useDashboardSection } from "@/hooks/useDashboardSection"
 
 const workerSections = ["home", "history"] as const
 
+interface WorkerLocation {
+  latitude: number
+  longitude: number
+}
+
 const CareWorkerDashboard = () => {
-  const [location, setLocation] = useState<any>(null)
-  const [locationLoading, setLocationLoading] = useState(false)
+  const [initialLocation, setInitialLocation] = useState<WorkerLocation | null>(null)
+  const [locationLoading, setLocationLoading] = useState(true)
   const [clockLoading, setClockLoading] = useState(false)
+  const [clockActionLocation, setClockActionLocation] =
+    useState<WorkerLocation | null>(null)
   const [noteModalVisible, setNoteModalVisible] = useState(false)
   const [clockAction, setClockAction] = useState<"in" | "out">("in")
   const [note, setNote] = useState("")
   const [messageApi, contextHolder] = message.useMessage();
   const [activeTab, setActiveTab] = useDashboardSection(workerSections, "home")
-
 
   const {
     data: shiftsData,
@@ -68,30 +74,34 @@ const CareWorkerDashboard = () => {
     },
   })
 
-  const getCurrentLocation = useCallback(async () => {
-    setLocationLoading(true);
-
-    try {
-      const { lat, lon } = await getUserLocation();
-      const address = await getAddressFromCoords(lat, lon);
-
-      setLocation({
-        latitude: lat,
-        longitude: lon,
-        address: address,
-      });
-      setLocationLoading(false);
-    } catch (error: any) {
-      setLocation(null); // Set location to null on error
-      setLocationLoading(false);
-      messageApi.error(error.message || "Failed to get your current location.");
-    }
-  }, [messageApi]);
-
-
   useEffect(() => {
-    getCurrentLocation()
-  }, [getCurrentLocation])
+    if (activeTab !== "home" || initialLocation) return
+
+    let cancelled = false
+    const loadLocation = async () => {
+      try {
+        const { lat, lon } = await getUserLocation()
+        if (cancelled) return
+
+        setInitialLocation({ latitude: lat, longitude: lon })
+      } catch (error) {
+        if (cancelled) return
+
+        messageApi.error(
+          error instanceof Error
+            ? error.message
+            : "Failed to get your current location.",
+        )
+      } finally {
+        if (!cancelled) setLocationLoading(false)
+      }
+    }
+
+    void loadLocation()
+    return () => {
+      cancelled = true
+    }
+  }, [activeTab, initialLocation, messageApi])
 
   useEffect(() => {
     const refreshShiftWhenVisible = () => {
@@ -123,9 +133,7 @@ const CareWorkerDashboard = () => {
     return R * c
   }
 
-  const isWithinPerimeter = () => {
-    if (!location) return false
-
+  const isWithinPerimeter = (location: WorkerLocation) => {
     const perimeter = perimeterData?.getLocationPerimeter
     if (!perimeter || !perimeter.isActive) return true
 
@@ -133,34 +141,39 @@ const CareWorkerDashboard = () => {
     return distance <= perimeter.radiusKm
   }
 
-  const handleClockAction = (action: "in" | "out") => {
-    if (!location) {
-      messageApi.error("Location not available. Please wait for GPS to load.")
-      return
-    }
-
+  const handleClockAction = (
+    action: "in" | "out",
+    location: WorkerLocation,
+  ) => {
     const perimeter = perimeterData?.getLocationPerimeter
-    if (perimeter?.isActive && !isWithinPerimeter()) {
+    if (perimeter?.isActive && !isWithinPerimeter(location)) {
       messageApi.error(
         `You are outside the allowed perimeter (${perimeter.radiusKm}km radius). Please move closer to the workplace.`,
       )
       return
     }
 
+    setClockActionLocation(location)
     setClockAction(action)
     setNote("")
     setNoteModalVisible(true)
   }
 
   const confirmClockAction = async () => {
+    if (!clockActionLocation) {
+      messageApi.error("Location is not available. Please wait for GPS to load.")
+      return
+    }
+
+    const currentLocation = clockActionLocation
     setClockLoading(true)
 
     try {
       if (clockAction === "in") {
         await clockInMutation({
           variables: {
-            latitude: location.latitude,
-            longitude: location.longitude,
+            latitude: currentLocation.latitude,
+            longitude: currentLocation.longitude,
             notes: note || undefined,
           },
         })
@@ -171,8 +184,8 @@ const CareWorkerDashboard = () => {
         await clockOutMutation({
           variables: {
             shiftId: currentShift.id,
-            latitude: location.latitude,
-            longitude: location.longitude,
+            latitude: currentLocation.latitude,
+            longitude: currentLocation.longitude,
             notes: note || undefined,
           },
         })
@@ -199,6 +212,7 @@ const CareWorkerDashboard = () => {
   const isMobile = !screens.md;
 
   return (
+    <AutoGeoAlertsProvider>
     <>
       {contextHolder}
 
@@ -222,6 +236,8 @@ const CareWorkerDashboard = () => {
                 void refetchShifts()
               }}
               clockLoading={clockLoading}
+              initialLocation={initialLocation}
+              locationLoading={locationLoading}
               perimeter={perimeter}
               isWithinPerimeter={isWithinPerimeter}
               handleClockAction={handleClockAction}
@@ -305,6 +321,7 @@ const CareWorkerDashboard = () => {
         </div>
       </Popup>
     </>
+    </AutoGeoAlertsProvider>
   )
 }
 

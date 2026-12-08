@@ -1,86 +1,137 @@
 "use client";
-import { useEffect, useState, useRef } from "react";
-import { useQuery, useMutation } from "@apollo/client";
-import { message } from "antd";
-import {
-  GET_CURRENT_USER,
-  TRIGGER_GEO,
-  UPDATE_AUTO_GEO,
-} from "@/lib/graphql-queries";
 
-interface UserLocation {
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import { useMutation, useQuery } from "@apollo/client";
+import { GET_CURRENT_USER, TRIGGER_GEO } from "@/lib/graphql-queries";
+
+export interface AutoGeoLocation {
   latitude: number;
   longitude: number;
 }
 
-export function useAutoGeoAlerts() {
-  const [messageApi, contextHolder] = message.useMessage();
+interface AutoGeoLocationStore {
+  getSnapshot: () => AutoGeoLocation | null;
+  subscribe: (listener: () => void) => () => void;
+  setLocation: (location: AutoGeoLocation | null) => void;
+}
+
+function createAutoGeoLocationStore(): AutoGeoLocationStore {
+  let location: AutoGeoLocation | null = null;
+  const listeners = new Set<() => void>();
+
+  return {
+    getSnapshot: () => location,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    setLocation: (nextLocation) => {
+      if (
+        location?.latitude === nextLocation?.latitude &&
+        location?.longitude === nextLocation?.longitude
+      ) {
+        return;
+      }
+
+      location = nextLocation;
+      listeners.forEach((listener) => listener());
+    },
+  };
+}
+
+const AutoGeoLocationContext = createContext<AutoGeoLocationStore | null>(null);
+
+function getServerLocationSnapshot(): AutoGeoLocation | null {
+  return null;
+}
+
+export function useAutoGeoLocation() {
+  const locationStore = useContext(AutoGeoLocationContext);
+  if (!locationStore) {
+    throw new Error("useAutoGeoLocation must be used within AutoGeoAlertsProvider");
+  }
+
+  return useSyncExternalStore(
+    locationStore.subscribe,
+    locationStore.getSnapshot,
+    getServerLocationSnapshot,
+  );
+}
+
+export function AutoGeoAlertsProvider({ children }: { children: ReactNode }) {
   const { data } = useQuery(GET_CURRENT_USER);
   const autoEnabled = data?.getCurrentUser?.autoGeoAlerts ?? false;
+  const [locationStore] = useState(createAutoGeoLocationStore);
 
-  const [location, setLocation] = useState<UserLocation | null>(null);
-  const [locationLoading, setLocationLoading] = useState(false);
+  return (
+    <AutoGeoLocationContext.Provider value={locationStore}>
+      <AutoGeoAlertsWatcher
+        key={autoEnabled ? "enabled" : "disabled"}
+        autoEnabled={autoEnabled}
+        locationStore={locationStore}
+      />
+      {children}
+    </AutoGeoLocationContext.Provider>
+  );
+}
 
+function AutoGeoAlertsWatcher({
+  autoEnabled,
+  locationStore,
+}: {
+  autoEnabled: boolean;
+  locationStore: AutoGeoLocationStore;
+}) {
   const lastTriggerTimeRef = useRef(0);
   const [triggerGeo] = useMutation(TRIGGER_GEO);
-  const [updateAutoGeo] = useMutation(UPDATE_AUTO_GEO, {
-    update(cache, { data: { updateAutoGeo } }) {
-      cache.writeQuery({
-        query: GET_CURRENT_USER,
-        data: { getCurrentUser: updateAutoGeo },
-      });
-    },
-  });
 
   useEffect(() => {
-    let watchId: number | null = null;
+    locationStore.setLocation(null);
+    if (!autoEnabled) return;
 
-    if (autoEnabled && "geolocation" in navigator) {
-      setLocationLoading(true);
-
-      watchId = navigator.geolocation.watchPosition(
-        (pos) => {
-          const coords = {
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude,
-          };
-          setLocation(coords);
-          setLocationLoading(false);
-
-          const currentTime = Date.now();
-          const fiveMinutes = 5 * 60 * 1000;
-
-          if (currentTime - lastTriggerTimeRef.current > fiveMinutes) {
-            triggerGeo({
-              variables: { latitude: coords.latitude, longitude: coords.longitude },
-            }).catch(console.error);
-            lastTriggerTimeRef.current = currentTime;
-          }
-        },
-        (err) => {
-          console.error(err);
-          setLocationLoading(false);
-        },
-        { enableHighAccuracy: true, maximumAge: 5000 }
-      );
+    if (!navigator.geolocation) {
+      console.error("Geolocation is not supported by this browser.");
+      return;
     }
 
-    return () => {
-      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-    };
-  }, [autoEnabled, triggerGeo]);
+    const watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        const location = {
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+        };
+        locationStore.setLocation(location);
 
-  const toggleAutoGeo = (enabled: boolean) => {
-    updateAutoGeo({
-      variables: { enabled },
-      onCompleted: () => {
-        messageApi.success(`Location alerts ${enabled ? "enabled" : "disabled"}`);
+        const currentTime = Date.now();
+        const fiveMinutes = 5 * 60 * 1000;
+
+        if (currentTime - lastTriggerTimeRef.current <= fiveMinutes) return;
+
+        lastTriggerTimeRef.current = currentTime;
+        void triggerGeo({
+          variables: location,
+        }).catch(console.error);
       },
-    }).catch((err) => {
-      console.error(err);
-      messageApi.error("Failed to update alert settings");
-    });
-  };
+      (error) => {
+        locationStore.setLocation(null);
+        console.error("Unable to watch location for automatic alerts:", error);
+      },
+      { enableHighAccuracy: true, maximumAge: 5000 },
+    );
 
-  return { autoEnabled, toggleAutoGeo, location, locationLoading, contextHolder };
+    return () => {
+      navigator.geolocation.clearWatch(watchId);
+      locationStore.setLocation(null);
+    };
+  }, [autoEnabled, locationStore, triggerGeo]);
+
+  return null;
 }
